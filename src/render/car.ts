@@ -39,7 +39,7 @@ const LAMP: Record<string, number> = { head: 1, aux: 2, brake: 3, rear: 4, indic
 export interface PipeOptions { depthOnly?: boolean; frontFace?: GPUFrontFace; fades?: boolean }
 export class Car {
   private plateBuffer?: GPUBuffer;
-  private plateName = '五菱审车';
+  private plateName = '五菱神车';
 
   setPlate(name: string) {
     if (name === this.plateName) return;

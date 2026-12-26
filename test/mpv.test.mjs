@@ -11,7 +11,7 @@ import { HUB_Z, LIFT, TYRE_SCALE, mpvFrame, mpvPoint } from '../src/world/mpv.ts
 const assets = new URL('../public/assets/', import.meta.url);
 
 test('the file queue and both exterior renderers share the displayed car name', async () => {
-  const name = '五菱审车';
+  const name = '五菱神车';
   for (const file of ['mpv/exterior.pack', 'mpv/road/driver.pack', 'car/hurt.pack']) {
     assert.equal(partOf(file), name);
   }

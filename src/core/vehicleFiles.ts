@@ -1,4 +1,4 @@
-export const CAR_NAME = '五菱审车';
+export const CAR_NAME = '五菱神车';
 
 /** These files have an original-LOD companion under mpv/road. The crash
  * solver always uses the full cabin and wheel geometry, even on first open. */
