@@ -5,26 +5,6 @@
 // smoothstep averaged over the rest. The same rule turns slopes that are too small to be seen into roughness.
 override REF: f32 = 0;                                                     // 1 = no prefiltering (test page: the average of many frames is what the normal version has to look like)
 
-@group(2) @binding(0) var sharpRepeat: sampler;                            // repeat, 16 x anisotropic
-@group(2) @binding(1) var softRepeat: sampler;                             // repeat, 4 x anisotropic, for noise
-@group(2) @binding(2) var aggColor: texture_2d<f32>;                       // stones and bitumen, 1.5 m: colour
-@group(2) @binding(3) var aggShape: texture_2d<f32>;                       //   slope u, slope v, random number per stone, height -3 .. +1 mm
-@group(2) @binding(4) var crackTex: texture_2d<f32>;                       // 5.6 x 22.4 m: distance to the nearest crack, half width, number of the block, distance to a sealing band
-@group(2) @binding(5) var tileColor: texture_2d_array<f32>;                // layers T_*: colour, height (gravel, needles: rank)
-@group(2) @binding(6) var tileShape: texture_2d_array<f32>;                //   slope u, slope v, height
-@group(2) @binding(7) var noiseTex: texture_2d_array<f32>;                 // layers N_*
-struct RoadChunk { origin: vec3f, s0: f32, s1: f32, radius: f32, pad: vec2f }
-@group(2) @binding(8) var<storage, read> roadChunks: array<RoadChunk>;
-@group(2) @binding(9) var<storage, read> landChunks: array<vec4f>;         // five per chunk, the rows of land.pack
-@group(2) @binding(10) var trackTex: texture_2d<f32>;                      // what the tyres have done, see outside_tracks.wgsl
-
-const T_LITTER = 0; const T_MOSS = 1; const T_TURF = 2; const T_MUD = 3; const T_GRAVEL = 4; const T_NEEDLES = 5; const T_ROCKY = 6;
-const N_ROAD = 0; const N_WAVE = 1; const N_FINE = 2; const N_COARSE = 3; const N_WATER = 4;
-/** Number of the chunk and which copy is drawn (0 = the stage, 1, 2 = its mirror image behind the start and the finish, see ends.wgsl), both in instance_index. */
-const END_SHIFT = 14u;
-/** -1 for the images: a reflection turns left-handed what was right-handed. */
-fn hand(end: u32) -> f32 { return select(1.0, -1.0, end > 0u); }
-
 const VU = 1.0 / 12.0;                                                     // variance of a number that is equally likely everywhere in 0 .. 1
 
 /** Smoothstep from a to b (also downwards) of x, averaged over a normal distribution with the variance s2 around x. */
@@ -107,47 +87,6 @@ fn sun_part(eye: vec2f, sun: vec3f, h: vec2f, m: vec2f, a2: f32, s2: f32) -> f32
 fn smith(NoV: f32, NoL: f32, a2: f32) -> f32 { if (NoL <= 0) { return 0; } return .5 * NoL / (NoL * sqrt(NoV * NoV * (1 - a2) + a2) + NoV * sqrt(NoL * NoL * (1 - a2) + a2)); }
 
 /** Light on the ground. sd = place on the stage. The baked light on the ground gives the amount, the ambient cube how it changes when the bump turns the surface. */
-// Mobile: one filtered reflection, the baked road lighting and a bounded
-// sun lobe. Keep the actual asphalt, normal maps, water mask and tyre tracks.
-// No division by a near-black probe and no analytic integration of a GGX tail.
-fn mobile_ground(g: Ground, rel: vec3f, sd: vec2f, pix: vec2f, baseColor: vec3f, asphalt: bool) -> vec3f {
-  let s = g.s;
-  let eye = normalize(-rel);
-  let albedo = safe_range(s.albedo, baseColor, .54);
-  if (F.simpleLight > .5) {
-    let normal = normalize(mix(s.geo,s.normal,.68));
-    let wet = clamp(max(s.coat,g.sheet),0.,1.);
-    let rim = pow(1.-clamp(dot(normal,eye),0.,1.),4.);
-    let sky = vec3f(.175,.188,.208) * (.6+.4*normal.z);
-    let sun = vec3f(.17,.110,.046) * (F.sun * max(dot(normal,F.sunDir),0.));
-    let reflection = sky * (wet*rim*select(.07,.7,asphalt));
-    return albedo * (sky+sun) * (.25+.75*s.ao) + reflection;
-  }
-  let base = safe_range(ground_light(sd,0.),vec3f(.18,.19,.21),.68);
-  let shade = clamp(beside_sky(rel), .05, 1.);
-  let normal = normalize(mix(s.geo, s.normal, .76));
-  let facing = clamp(dot(normal,s.geo),.18,1.);
-  let shadeSky = base * shade * (s.ao * (.42+.58*facing));
-  let sun = clamp(F.sun,0.,1.) * sun_visible_ground(world_fold(rel + V.cam) - V.cam,s.geo,pix);
-  let direct = F.sunColor * (sun * max(dot(normal,F.sunDir),0.) / PI);
-  var result = albedo * (shadeSky + direct);
-  let wet = clamp(max(s.coat,g.sheet),0.,1.);
-  if (wet > .01) {
-    let n = above(normalize(mix(s.coatNormal,g.sheetNormal,g.sheet)),s.geo,eye);
-    let rough = clamp(mix(s.coatRough,g.sheetRough,g.sheet),.045,.65);
-    let glossy = safe_range(look(rel,reflect(-eye,n),s.geo,rough,near_at(pix)),base,.95);
-    let fresnel = .025+.95*pow(1.-clamp(dot(n,eye),0.,1.),5.);
-    let weight = wet * mix(.55,1.,g.sheet) * fresnel * (1.-rough);
-    result = mix(result,glossy,min(weight,select(.18,.68,asphalt)));
-    let halfDir = normalize(eye+F.sunDir);
-    let sparkle = pow(max(dot(n,halfDir),0.),mix(180.,18.,rough));
-    result += F.sunColor * (sun * wet * sparkle * .17);
-  }
-  let lamps = beside_lamps_ground(rel,eye,normal,albedo,s.coatNormal,s.coat,s.coatRough,g.sheetNormal,g.sheet,g.sheetRough);
-  result += safe_range(lamps,vec3f(0),.14);
-  return safe_range(result,baseColor*vec3f(.17,.18,.20),select(.38,.66,asphalt));
-}
-
 fn shade_ground(g: Ground, rel: vec3f, sd: vec2f, pix: vec2f, lod: f32) -> vec3f {
   let s = g.s; let v = normalize(-rel); let cube = ambient_fetch(sd, .05); let base = ground_light(sd, lod) * beside_sky(rel); let gain = base / max(ambient_eval(cube, s.geo), vec3f(1e-5));
   // body and its own weak shine

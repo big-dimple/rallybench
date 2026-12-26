@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canFull, isFull, toggleFull } from '../src/ui/fullscreen.ts';
-import { washedOut } from '../src/render/pictureCheck.ts';
+import { blankRoad, washedOut } from '../src/render/pictureCheck.ts';
 
 test('touch fullscreen is reversible, hides browser navigation and accepts system exit', async () => {
   const d = {
@@ -65,4 +65,16 @@ test('clipped trees, grey road and yellow verges are detected in both swap-chain
     pixels.fill(40,6*256,9*256); // road and shoulders back in shade
     assert.equal(washedOut(pixels),false);
   }
+});
+
+test('sky showing beneath the wheels is detected even with dark trees and a visible car', () => {
+  const frame = new Uint8Array(18*256).fill(43);
+  frame.fill(238,0,3*256);
+  frame.fill(242,12*256,15*256);
+  assert.equal(blankRoad(frame),false); // one bright stripe
+  frame.fill(241,15*256);
+  assert.equal(washedOut(frame),false);
+  assert.equal(blankRoad(frame),true);
+  for (let j=12*256; j<frame.length; j+=4) frame[j+2] = 120;
+  assert.equal(blankRoad(frame),false); // coloured ground
 });

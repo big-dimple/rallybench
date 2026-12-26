@@ -112,7 +112,18 @@ fn sky_color(dir: vec3f) -> vec3f {
   return c * F.sky;
 }
 /** The sky as the camera sees it. */
-fn sky_seen(dir: vec3f) -> vec3f { return sky_color(dir) + low_sun(dir); }
+fn sky_seen(dir: vec3f) -> vec3f {
+  if (MOBILE_LIGHT) {
+    // Preserve cloud detail under fixed exposure and let the evening stay warm.
+    let height = smoothstep(.0,.68,dir.z);
+    let day = mix(vec3f(.215,.294,.38),vec3f(.044,.133,.28),height);
+    let dusk = mix(vec3f(.39,.184,.075),vec3f(.079,.10,.166),height);
+    let sky = mix(day,dusk,evening());
+    let clouds = safe_range(sky_color(dir),sky,.95);
+    return sky * (.61 + .68*clouds.g) + low_sun(dir);
+  }
+  return sky_color(dir) + low_sun(dir);
+}
 
 /** Bright clouds around the first sun, part of sky_color. */
 fn sun_glow(dir: vec3f) -> vec3f {

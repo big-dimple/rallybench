@@ -67,8 +67,33 @@ export class Scene {
     for (const q of PARTS) {
       if (without.includes(q.name) || had(q.name)) continue;
       await loading.run(q.title, q.weight, async () => {
-        const undo = remember(R, R.main, R.car, R.scatter); let gone = false, why = await tryOut(d, async () => { const C = (await q.load())?.[q.cls]; if (!C) { gone = true; throw new Error('no file'); } const p = new C(R); await p.load(loader).catch((e: unknown) => { gone = /^Error: 404/.test(String(e)); throw e; }); if (typeof p.draw === 'function' && !had(q.name)) R.parts.unshift(p); this.parts.set(q.name, p); });
-        why ||= await this.test(q.sun); if (!why) return; undo(); this.parts.delete(q.name); this.missing.push(q.name); if (gone) console.warn(`${q.name}: not there yet: ${brief(why)}`); else console.error(`${q.name} is broken and stays out: ${brief(why)}`);
+        const undo = remember(R, R.main, R.car, R.scatter);
+        let part: any, gone = false;
+        const attach = () => {
+          if (typeof part.draw === 'function' && !had(q.name)) R.parts.unshift(part);
+          this.parts.set(q.name, part);
+        };
+        let why = await tryOut(d, async () => {
+          const C = (await q.load())?.[q.cls];
+          if (!C) { gone = true; throw new Error('no file'); }
+          part = new C(R);
+          await part.load(loader).catch((e: unknown) => { gone = /^Error: 404/.test(String(e)); throw e; });
+          attach();
+        });
+        why ||= await this.test(q.sun);
+        if (why && R.mobilePicture && q.name === 'ground') {
+          // A missing ground layer leaves the sky visible below the car.
+          // Retry the same meshes without any material images or reflection.
+          console.warn('手机路面切换到基础材质', brief(why));
+          if (!part) throw new Error(why);
+          why = await tryOut(d, async () => {
+            await part.useBasic();
+            attach();
+          });
+          why ||= await this.test();
+          if (why) throw new Error('赛道路面未能载入，请重试。' + brief(why));
+        }
+        if (!why) return; undo(); this.parts.delete(q.name); this.missing.push(q.name); if (gone) console.warn(`${q.name}: not there yet: ${brief(why)}`); else console.error(`${q.name} is broken and stays out: ${brief(why)}`);
       });
     }
   }
@@ -103,7 +128,12 @@ export class Scene {
     const output = this.context.getCurrentTexture();
     this.R.render(i, output.createView());
     if (g !== this.probe && !this.R.directWorld) {
-      this.pictureCheck?.check(this.gpu.device, output, !!i.cut, () => this.R.recoverPicture());
+      this.pictureCheck?.check(this.gpu.device, output, !!i.cut, roadOnly => {
+        if (roadOnly) {
+          this.parts.get('ground')?.useBasicShading();
+          this.R.reset = true;
+        } else this.R.recoverPicture();
+      });
     }
     return i;
   }

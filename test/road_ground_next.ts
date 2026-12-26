@@ -9,13 +9,15 @@ import { SHARED_GROUND } from '../src/render/shared';
 import { trackTexture } from '../src/render/outside_tracks';
 import rings from '../src/rain/rings.wgsl?raw';
 import trackCode from '../src/render/wgsl/outside_tracks.wgsl?raw';
+import mesh from '../src/render/wgsl/ground_mesh.wgsl?raw';
+import textures from '../src/render/wgsl/ground_textures.wgsl?raw';
 import common from '../src/render/wgsl/road_common.wgsl?raw';
 import roadCode from '../src/render/wgsl/road.wgsl?raw';
 import landCode from '../src/render/wgsl/land.wgsl?raw';
 import waterCode from '../src/render/wgsl/water.wgsl?raw';
 
 /** Text of the shader module of the ground, without SHARED_GROUND in front of it. */
-export const GROUND_CODE = [rings, trackCode, common, roadCode, landCode, waterCode].join('\n');
+export const GROUND_CODE = [rings, trackCode, mesh, textures, common, roadCode, landCode, waterCode].join('\n');
 
 interface TexInfo { file: string; size: [number, number]; layers: number; srgb: boolean; compress?: boolean }
 interface RoadMeta { rows: number; cols: number; lods: { first: number; count: number; until: number }[] }

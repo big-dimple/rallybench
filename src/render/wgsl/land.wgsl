@@ -1,28 +1,5 @@
 // Forest floor, verge and banks: leaf litter, moss, turf, bare gravel and mud, mixed by the masks of the mesh and a few noises. Port of ground_material() of the film; comes after road_common.wgsl.
 
-/** One row of land.pack (20 bytes), see docs/ASSETS.md. */
-struct LandVertex {
-  @location(0) pos: vec4f,       // snorm16x4, relative to the origin of the chunk, times its scale
-  @location(1) nrm: vec2f,       // snorm8x2, octahedral
-  @location(2) a: vec2f,         // unorm8x2: turf, moss
-  @location(3) b: vec4f,         // unorm8x4: bare, mud, wet, shoulder
-  @location(4) sd: u32,          // unorm16 (s - s0) / (s1 - s0), snorm16 d / 160
-}
-struct LandIn {
-  @builtin(position) pix: vec4f,
-  @location(0) rel: vec3f,
-  @location(1) normal: vec3f,
-  @location(2) xy: vec2f,                             // metres east and north of the origin of the chunk
-  @location(3) m: vec4f,                              // turf, moss, bare, mud
-  @location(4) k: vec4f,                              // wet, shoulder, s, d
-  @location(5) @interpolate(flat) origin: vec2f,
-  @location(6) @interpolate(flat) end: u32,           // 1, 2 = image behind an end of the stage
-}
-fn land_vertex(v: LandVertex, id: u32) -> LandIn {
-  let end = id >> END_SHIFT; let chunk = id & ((1u << END_SHIFT) - 1u); let c = landChunks[chunk * 5u]; let e = landChunks[chunk * 5u + 4u]; let q = v.pos.xyz * c.w; var o: LandIn; o.rel = world_image((c.xyz - V.cam) + q, end); o.pix = V.viewProj * vec4f(o.rel, 1); o.normal = world_image_dir(oct_decode(v.nrm), end); o.end = end; o.xy = q.xy; o.origin = c.xy;
-  o.m = vec4f(v.a, v.b.xy); o.k = vec4f(v.b.zw, mix(e.x, e.y, unpack2x16unorm(v.sd).x), unpack2x16snorm(v.sd).y * 160); return o;
-}
-
 struct Spot { xy: vec2f, origin: vec2f, dx: vec2f, dy: vec2f, cut: f32 }
 struct Scan { color: vec3f, h: f32, slope: vec2f }
 /** One look at a scanned tile. M: metres to tile, unit = its rotation. */
@@ -71,9 +48,7 @@ fn land_surface(i: LandIn) -> Surface { return land_ground(i).s; }
 /** Mean colours by the masks, for the mirror, the cube around the car and far away. */
 fn land_color(m: vec4f, wet: f32) -> vec3f { var c = vec3f(.128, .078, .034); c = mix(c, vec3f(.070, .079, .020), smoothstep(.3, .7, m.y)); c = mix(c, vec3f(.107, .108, .041), smoothstep(.3, .7, m.x)); c = mix(c, vec3f(.104, .083, .056), smoothstep(.35, .65, m.z)); return c * mix(1, .6, wet) * (1.25 * shot_tone(.9)); }
 
-@vertex fn land_vs(v: LandVertex, @builtin(instance_index) id: u32) -> LandIn { return land_vertex(v, id); }
 @fragment fn land_fs(i: LandIn) -> @location(0) vec4f { let g = land_ground(i);
-  if (MOBILE_LIGHT) { return vec4f(mobile_ground(g,i.rel,i.k.zw,i.pix.xy,land_color(i.m,i.k.x),false),1); }
   return vec4f(shade_ground(g, i.rel, i.k.zw, i.pix.xy, 0), 1); }
 /** Slopes that the mirror sees from below get the alpha -1: they are holes of the world and not sky. */
 @fragment fn land_far(i: LandIn, @builtin(front_facing) front: bool) -> @location(0) vec4f { return vec4f(land_color(i.m, i.k.x) * ground_light(i.k.zw, 1), select(-1.0, 1.0, front)); }

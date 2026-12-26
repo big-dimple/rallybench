@@ -1,33 +1,6 @@
 // The wet road of the film: patched and cracked tarmac, sand, moss, needles, gravel, a film of water that fills the hollows, puddles, and the shoulder beyond the broken edge.
 // Everything is decided by heights in millimetres over the plane of the stone tops: bitumen, sand, moss and water are levels that drown the stones one by one. Port of road_material() of the film; comes after road_common.wgsl.
 
-/** One row of road.pack (36 bytes), see docs/ASSETS.md. */
-struct RoadVertex {
-  @location(0) pos: vec4f,       // snorm16x4, relative to the origin of the chunk, times 32767 / 4096 m
-  @location(1) nrm: vec2f,       // snorm16x2, octahedral
-  @location(2) ds: vec2f,        // float32x2: metres to the right of the centre line, metres along the stage
-  @location(3) a: vec4f,         // snorm16x4: level of the water over the ground (x .08 m), distance beyond the edge of the tarmac, distance to the outline of a repair (< 0 inside), driven line (x 4 m)
-  @location(4) b: vec4f,         // unorm8x4: dirt, cracks, needles, moss
-  @location(5) c: u32,           // fat bitumen (8 bits), free (8 bits), heading / PI (snorm16)
-}
-struct RoadIn {
-  @builtin(position) pix: vec4f,
-  @location(0) rel: vec3f,                            // place relative to the camera
-  @location(1) normal: vec3f,
-  @location(2) p: vec2f,                              // d, s - s0
-  @location(3) a: vec4f,                              // water, over, patch, line in metres
-  @location(4) b: vec4f,
-  @location(5) c: vec3f,                              // fat, direction to the right (x, y)
-  @location(6) @interpolate(flat) s0: f32,
-  @location(7) @interpolate(flat) hand: f32,          // -1 in the images behind the ends of the stage
-}
-
-const ROAD_SCALE = 32767.0 / 4096.0;
-fn road_vertex(v: RoadVertex, id: u32) -> RoadIn {
-  let end = id >> END_SHIFT; let k = roadChunks[id & ((1u << END_SHIFT) - 1u)]; var o: RoadIn; o.rel = world_image((k.origin - V.cam) + v.pos.xyz * ROAD_SCALE, end); o.pix = V.viewProj * vec4f(o.rel, 1); o.normal = world_image_dir(oct_decode(v.nrm), end); o.hand = hand(end); o.p = vec2f(v.ds.x, v.ds.y - k.s0);
-  o.a = v.a * vec4f(.08, 4, 4, 4); o.b = v.b; let u = unpack4x8unorm(v.c); let h = unpack2x16snorm(v.c).y * PI; o.c = vec3f(u.x, world_image_dir(vec3f(cos(h), -sin(h), 0), end).xy); o.s0 = k.s0; return o;
-}
-
 /** Colour, rank test and slopes of loose things that lie on the ground: share of the pixel that they cover, their colour, slope and height (0 .. 1). */
 struct Loose { cover: f32, color: vec3f, slope: vec2f, height: f32, lost: f32 }
 /** density: a thing is there where its random rank is smaller. k = steepness of cover(density) for the layer, seen from far away: 1 - exp(-k * density). Above 1 the ground between the things is covered as well, with the plain colour `rest`. */
@@ -130,8 +103,6 @@ fn road_simple(i: RoadIn) -> vec3f {
   return c * ground_light(sd, 1) * (1 - w) + shine_at(i.rel, n, n, r, .02) * w;     // what the wet road mirrors comes from the cube of the last frame
 }
 
-@vertex fn road_vs(v: RoadVertex, @builtin(instance_index) id: u32) -> RoadIn { return road_vertex(v, id); }
 @fragment fn road_fs(i: RoadIn) -> @location(0) vec4f { let sd = vec2f(i.p.y + i.s0, baked_d(i.p.x)); let g = road_ground(i);
-  if (MOBILE_LIGHT) { return vec4f(mobile_ground(g,i.rel,sd,i.pix.xy,vec3f(.047,.045,.044),true),1); }
   return vec4f(shade_ground(g, i.rel, sd, i.pix.xy, 0), 1); }
 @fragment fn road_far(i: RoadIn) -> @location(0) vec4f { return vec4f(road_simple(i), 1); }
