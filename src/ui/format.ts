@@ -13,8 +13,9 @@ export function delta(d: number, digits = 2): string { const a = Math.abs(d).toF
 export type Units = 'km/h' | 'mph';
 /** Metres per second → whole km/h or mph. */
 export const speed = (v: number, u: Units) => Math.round(Math.abs(v) * (u === 'mph' ? 2.236936 : 3.6));
+export const unitName = (u: Units) => u === 'mph' ? '英里/时' : '公里/时';
 
-/** Metres → "0.84 km" or "420 m"; with mph "0.52 mi". */
-export const distance = (m: number, u: Units) => u === 'mph' ? (m / 1609.344).toFixed(2) + ' mi' : (m / 1000).toFixed(2) + ' km';
+/** Metres → "0.84 公里" / "420 米"; with mph "0.52 英里". */
+export const distance = (m: number, u: Units) => u === 'mph' ? (m / 1609.344).toFixed(2) + ' 英里' : m < 1000 ? Math.round(m) + ' 米' : (m / 1000).toFixed(2) + ' 公里';
 
 export const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v;

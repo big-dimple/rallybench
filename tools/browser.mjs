@@ -5,7 +5,7 @@
 import puppeteer from 'puppeteer-core'; import fs from 'fs'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), wait = ms => new Promise(r => setTimeout(r, ms));
 const chrome = process.env.CHROME || { darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', win32: (process.env.ProgramFiles ?? '') + '/Google/Chrome/Application/chrome.exe', linux: '/usr/bin/google-chrome' }[process.platform];
-const args = ['--enable-unsafe-webgpu', '--enable-gpu', '--no-first-run', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-frame-rate-limit', '--disable-gpu-vsync', '--enable-webgpu-developer-features'];
+const args = ['--enable-unsafe-webgpu', '--enable-gpu', '--force_high_performance_gpu', '--no-first-run', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-frame-rate-limit', '--disable-gpu-vsync', '--enable-webgpu-developer-features'];
 const locks = path.join(os.tmpdir(), 'rally-browsers'); const held = new Set(); process.on('exit', () => { for (const d of held) fs.rmSync(d, { recursive: true, force: true }); }); for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGALRM']) process.on(s, () => process.exit(1));
 function take(name) {
   const d = path.join(locks, name); fs.mkdirSync(locks, { recursive: true });

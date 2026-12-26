@@ -53,19 +53,19 @@ export class Driver {
 
   /** What it takes to follow the road from here: side acceleration, m/s², + = right. Looked up 60 times a second. */
   private side = 0; private beat = 0; private ahead = centrePoint();
-  private look(v: number) {
+  private look(v: number, returning: boolean) {
     const c = this.car, V = Math.sqrt(c.vel[0] * c.vel[0] + c.vel[1] * c.vel[1]); if (v < 3) { this.side = 0; return; }
-    const far = clamp(5 + V * .55, 7, 26), P = c.track.sample(c.s + far, this.ahead), d = clamp(c.d, 1.35 - P.edgeL, P.edgeR - 1.35) * .85, x = P.x + cos(P.heading) * d - c.pos[0], y = P.y - sin(P.heading) * d - c.pos[1];
+    const far = clamp(5 + V * .55, 7, 26), P = c.track.sample(c.s + (returning ? -far : far), this.ahead), d = clamp(c.d, 1.35 - P.edgeL, P.edgeR - 1.35) * .85, x = P.x + cos(P.heading) * d - c.pos[0], y = P.y - sin(P.heading) * d - c.pos[1];
     this.side = 2 * V * (x * c.vel[1] - y * c.vel[0]) / (Math.sqrt(x * x + y * y) * far);
   }
 
-  step(inp: DriveInput, m: DriverMode): Controls {
+  step(inp: DriveInput, m: DriverMode, returning = false): Controls {
     const c = this.car, o = this.out, p = c.p, v = c.speed, av = Math.abs(v), help = 1 - pow(1 - m.help, 1.5), D = c.drive, fast = sst(8, 32, av);
     // ---- steering: how far the key is pressed in the hands of the driver, k
     const H = HANDS, x = clamp(inp.steer, -1, 1), L = p.wheelbase;
     if (m.analogSteer) this.key += (Math.sign(x) * pow(Math.abs(x), 1.35) - this.key) * (1 - exp(-DT / .022));
     else this.key = toward(this.key, x, DT / (x === 0 ? H.release : x * this.key < 0 ? H.over : H.press + (H.pressFast - H.press) * fast));
-    const k = this.key, V = Math.max(av, 2.5), free = this.freeAngle(), r = -c.rot[2]; if ((this.beat++ & 7) === 0) this.look(v);
+    const k = this.key, V = Math.max(av, 2.5), free = this.freeAngle(), r = -c.rot[2]; if ((this.beat++ & 7) === 0) this.look(v, returning);
     // best slip of the front tyres on this ground, and the share of their side force that is asked for: the key alone, a little of the road while there is no key
     const T = p.tarmac, s2 = Math.max(c.soft[0], c.soft[1]), d2 = Math.max(c.dirt[0], c.dirt[1]) * (1 - s2), best = T.peakY * (1 - s2 - d2) + p.dirt.peakY * d2 + p.soft.peakY * s2;
     const lane = clamp(this.side, -.5 * G, .5 * G), wide = clamp(this.side, -H.lane * G, H.lane * G), road = v > 3 ? lane / (.8 * G) * H.road * help * (1 - Math.abs(k)) * sst(5, 12, v) : 0, q = clamp(k + road, -1, 1);

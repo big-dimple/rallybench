@@ -67,7 +67,7 @@ export class FrameBuilder {
   flow = 1;
   readonly plane: RoadPlane; private look: Partial<FilmLook> & { exposureRange: number } = { exposureRange: RANGE }; private lens: Lens = { tanX: 1, tanY: 1 }; private inside = true; private ghost = { car: mat4.create(), state: null as unknown as CarState, show: 0 }; private rival: RivalInput = { car: mat4.create(), state: null as unknown as CarState, events: [], damage: null, sd: [0, 0], show: 0, jumped: true }; private cuts = -1;
   readonly input: FrameInput = {
-    time: 0, dt: 0, camera: mat4.create(), tanX: 1, tanY: 1, sun: 0, sunDir: [0, 1, 0], sunColor: [3.4, 2.4, 1.5], sky: 1, fog: 1, rain: 0, haze: .8, wind: [0, 0, 0], car: mat4.create(), speed: 0, sd: [0, 0], road: [0, 0, 1, 0], cockpit: true, shutter: SHUTTER.inside, lodScale: 1, state: null, events: [], cut: true, look: HERO, grain: 1, autoExposure: 1, lamps: { head: 1, aux: 1, tail: 1 },
+    time: 0, dt: 0, camera: mat4.create(), tanX: 1, tanY: 1, sun: 0, sunDir: [0, 1, 0], sunColor: [3.4, 2.4, 1.5], sky: 1, fog: 1, rain: 0, haze: .8, wind: [0, 0, 0], car: mat4.create(), speed: 0, sd: [0, 0], road: [0, 0, 1, 0], cockpit: true, shutter: SHUTTER.inside, lodScale: 1, state: null, events: [], cut: true, look: HERO, grain: 1, autoExposure: 1, lamps: { head: 1, aux: 0, tail: 1 },
   };
   constructor(track: Track, private over: Overrides = {}) { this.plane = new RoadPlane(track); }
 

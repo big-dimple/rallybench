@@ -36,7 +36,7 @@ const LAMP: Record<string, number> = { head: 1, aux: 2, brake: 3, rear: 4, indic
 export interface PipeOptions { depthOnly?: boolean; frontFace?: GPUFrontFace; fades?: boolean }
 export class Car {
   readonly sets: Map<string, CarSet>; /** other colours than those of the set */ readonly paint = new Map<string, Paint>(); /** the bodywork and the metal behind it in the second livery, on the page of a race */ readonly second = new Map<string, Paint>(); /** the damaged car, once it is loaded */ hurt: Hurt | null = null; readonly setLayout: GPUBindGroupLayout; readonly code: string; readonly layout: GPUBindGroupLayout; private pipes: Map<string, GPURenderPipeline>; private module: GPUShaderModule; readonly nodeBuf: GPUBuffer; private nodeData = new Float32Array(NODE_FLOATS * (MAX_NODES + BONES)); /** bones of the driver, 3 rows each: what they have done since the straight wheel (DriverBody.bones) */ readonly bones = new Float32Array(BONES * 12); private bonesWas: Float32Array | null = null; private list: Node[] = []; private tmp = mat4.create(); private tmp2 = mat4.create();
-  readonly prev = new Map<number, Mat4>(); /** folder of the sets inside the assets */ folder = 'car';
+  readonly prev = new Map<number, Mat4>(); /** folder of the sets inside the assets */ folder = 'mpv';
   /** like: a second car of the same kind. It shares meshes, materials and pipelines with this one; poses, dents and colours are its own. */
   constructor(private gpu: Gpu, private frameLayout: GPUBindGroupLayout, private shared: string, private like: Car | null = null) {
     const { sto, tex, uni } = entry; const d = gpu.device; this.sets = like?.sets ?? new Map(); this.pipes = like?.pipes ?? new Map();
@@ -56,7 +56,7 @@ export class Car {
     for (const n of m.nodes) if (!n.parent && n.name.startsWith('wheel_') && m.nodes.some(h => h.name === n.name.replace('wheel', 'hub'))) n.parent = n.name.replace('wheel', 'hub');       // a wheel steers and moves with its hub
     for (const n of m.nodes) for (const x of n.draws) { if (x.kind === 'lamp') x.index = LAMP[x.light ?? ''] ?? 0; if (x.kind === 'glass') x.index = (x as { tint?: number[] }).tint?.every(k => k === 1) ? 1 : 0; }
     // light scales, morph table
-    const u = new Float32Array(64), uu = new Uint32Array(u.buffer); for (let i = 0; i < 24; i++) { u[i] = m.prtScale?.[i] ?? 1; u[24 + i] = m.indScale?.[i] ?? 1; } u[48] = m.fillScale ?? 0; u[49] = m.emitScale ?? 0; u[51] = m.plain ? 1 : 0;
+    const u = new Float32Array(64), uu = new Uint32Array(u.buffer); for (let i = 0; i < 24; i++) { u[i] = m.prtScale?.[i] ?? 1; u[24 + i] = m.indScale?.[i] ?? 1; } u[48] = m.fillScale ?? 0; u[49] = m.emitScale ?? 0; u[51] = m.plain ? 1 : 0; u[58] = m.omitParts ? 1 : 0;
     if (m.morph) { uu[52] = m.morph.first ?? 0; uu[53] = m.morph.count ?? p.shape('morph_pos')[1]; u[54] = m.morph.scale; uu[55] = m.morph.angles.length; uu[56] = m.morph.grip?.first ?? 0; uu[57] = m.morph.grip?.count ?? 0; }
     const nodes: Node[] = m.nodes.map(meta => { const a = meta.axes ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]], c = meta.pivot ?? [0, 0, 0], rest = mat4.create(); for (let k = 0; k < 3; k++) for (let i = 0; i < 3; i++) rest[k * 4 + i] = a[k][i]; rest[12] = c[0]; rest[13] = c[1]; rest[14] = c[2]; return { meta, id: 0, rest, inv: mat4.invert(mat4.create(), rest), local: mat4.create() }; });
     for (const n of nodes) { n.id = this.nodes.length; this.nodes.push(n); if (n.id >= MAX_NODES) throw new Error('too many car nodes'); }

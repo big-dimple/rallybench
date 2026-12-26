@@ -21,10 +21,10 @@ export interface Preset {
   mirror: number; mirrorLod: number; beams: number; shadowLod: number;
 }
 export const PRESETS: Record<Quality, Preset> = {
-  low: { scale: [.5, .75], size: .4, lod: 1.8, mirror: .35, mirrorLod: 2.2, beams: 7, shadowLod: 1 },
-  medium: { scale: [.55, .85], size: .45, lod: 1.3, mirror: .42, mirrorLod: 1.8, beams: 9, shadowLod: 1 },
-  high: { scale: [.6, 1], size: .5, lod: 1, mirror: .5, mirrorLod: 1.5, beams: 12, shadowLod: 0 },
-  ultra: { scale: [.75, 1], size: .65, lod: .75, mirror: .7, mirrorLod: 1, beams: 18, shadowLod: 0 },
+  low: { scale: [.5, .9], size: .4, lod: 1.8, mirror: .35, mirrorLod: 2.2, beams: 7, shadowLod: 1 },
+  medium: { scale: [.6, 1], size: .5, lod: 1.3, mirror: .42, mirrorLod: 1.8, beams: 9, shadowLod: 1 },
+  high: { scale: [.7, 1], size: .6, lod: 1, mirror: .5, mirrorLod: 1.5, beams: 12, shadowLod: 0 },
+  ultra: { scale: [.85, 1], size: .75, lod: .75, mirror: .7, mirrorLod: 1, beams: 18, shadowLod: 0 },
 };
 
 /** What a picture costs, milliseconds. */

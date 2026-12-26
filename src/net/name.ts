@@ -1,8 +1,8 @@
 /** Rules for the name on the time card, the same in the browser and on the server. */
 export const NAME_MIN = 2, NAME_MAX = 16;
 
-/** A place on the form: a Latin letter with at most two marks above or below it, a figure, a space or one of . _ - */
-const PLACE = /(?:(?=\p{L})\p{Script=Latin}\p{M}{0,2}|[0-9 ._-])/gu;
+/** A place on the form: a Latin letter (with up to two combining marks), a Chinese character, a figure, a space or one of . _ - */
+const PLACE = /(?:(?=\p{L})\p{Script=Latin}\p{M}{0,2}|\p{Script=Han}|[0-9 ._-])/gu;
 export const places = (s: string): string[] => s.match(PLACE) ?? [];
 
 /** What stays of a text while somebody is typing: one form for every letter, no signs that are not allowed (a table that everybody can read: Latin letters only), no double spaces, not too long. */

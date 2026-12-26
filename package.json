@@ -4,12 +4,6 @@
   "private": true,
   "description": "One rally stage in your browser, WebGPU without a game engine",
   "license": "MIT",
-  "author": "Matthew Abides (https://x.com/matthewabides)",
-  "homepage": "https://github.com/matthewthedude/rallybench",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/matthewthedude/rallybench.git"
-  },
   "engines": {
     "node": ">=22.18"
   },
@@ -17,7 +11,7 @@
   "scripts": {
     "dev": "vite --port 5199 --strictPort",
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build && node tools/manifest.mjs dist/assets drop=car_dummy && node tools/check_release.mjs dist",
+    "build": "tsc --noEmit && vite build && node tools/manifest.mjs dist/assets drop=car_dummy,car && node tools/check_release.mjs dist",
     "preview": "vite preview --port 5198 --strictPort",
     "shot": "node tools/shot.mjs",
     "bench": "node tools/bench.mjs",

@@ -67,14 +67,14 @@ export const STOP: Shot = { name: 'stop', kind: 'stand', from: 1538, to: 9999, s
 /** The last camera for somebody who crosses the finish line at v m/s. */
 export const stopFor = (v: number): Shot => ({ ...STOP, s: clamp(FINISH + 18 + v * v / 16.8, STOP.s!, 1603) });
 /** Cameras that fit everywhere, and the slow look at the car on the start line: x, y, z in car space, moving by d2, lead2, h2 in two seconds. It looks ahead: behind the start the land ends. */
-export const CHASE: Shot = { name: 'chase', kind: 'chase', from: 0, to: 0, fov: 60 }, CABIN: Shot = { name: 'cabin', kind: 'cockpit', from: 0, to: 0, fov: 66 }, LINE: Shot = { name: 'line', kind: 'line', from: 0, to: 0, x: 2.5, y: -5.0, z: .58, d2: -.5, h2: .18, lead2: 1.5, fov: 46, aim: [-.15, 1.0, .72] };
+export const CHASE: Shot = { name: 'chase', kind: 'chase', from: 0, to: 0, fov: 60 }, CABIN: Shot = { name: 'cabin', kind: 'cockpit', from: 0, to: 0, fov: 66 }, LINE: Shot = { name: 'line', kind: 'line', from: 0, to: 0, x: 3.1, y: -6.25, z: 1.08, d2: -.62, h2: .14, lead2: 1.1, fov: 47, aim: [-.06, .47, .88] };
 /** The same before a race: from behind on both cars, on the way to the own one. For somebody who starts on the left, and on the right. */
 export const GRID: readonly Shot[] = [1, -1].map(k => ({ ...LINE, name: 'grid', x: 2.2 * k, y: -7.8, z: .62, d2: -1.3 * k, h2: .24, lead2: 1.7, aim: [1.2 * k, 3, .72] }));
 
 /** Behind the menu: the car stands in the dark wood, its lamps shine on the wet road and into the mist. Place of the car (s, d) and how far its front wheels are turned (-1 ... 1). */
 export const MENU = { s: 388, d: .25, steer: -.45 };
 /** The camera of the menu: x, y, z = middle of its slow way, and aim, in car space. */
-export const POSTER: Shot = { name: 'poster', kind: 'poster', from: 0, to: 0, x: -3.6, y: 8.4, z: .62, fov: 40, aim: [0, .4, .66] };
+export const POSTER: Shot = { name: 'poster', kind: 'poster', from: 0, to: 0, x: -4.8, y: 8.25, z: .86, fov: 40, aim: [0, .4, .79] };
 /** The room of an online race: the same wood, two cars side by side, above them dark trees for the start list. Place of the own car, and how far behind and to the left of it the other one stands. */
 export const ROOM = { d: 1.45, behind: .9, left: 2.95, side: -.04 }, PAIR: Shot = { ...POSTER, name: 'pair', x: -4.2, y: 11.8, z: .78, aim: [0, .2, 1.98] };
 
@@ -158,7 +158,7 @@ export class Cameras {
     const road = (s: number) => (T.profile(s - 2.5) + 2 * T.profile(s) + T.profile(s + 2.5)) / 4, over = clamp(c.z - road(c.s), -2.5, 2.5);
     if (fresh) { this.dir.set(want); this.dist.set(0); this.cz.set(over); this.farther.set(this.far ? 1 : 0); this.into.set(0); this.rise.set(0); this.pushX = this.pushY = 0; } if (look.back !== this.wasBack) { this.wasBack = look.back; V.cut = true; }
     const far = this.farther.step(this.far ? 1 : 0, .9, 1, dt), turned = look.back || Math.abs(look.yaw) > .01 ? 1 - sst(.15, .8, look.back ? 9 : Math.abs(look.yaw)) : 1, dir = this.dir.step(this.dir.x + turn(this.dir.x, want), 1.2, .92, dt), a = dir + look.yaw + (look.back ? Math.PI : 0), lift = this.cz.step(over, 1.9, .8, dt) * .7;
-    const r = 7.0 + 3.7 * far + .02 * sp + this.dist.step(.085 * clamp(c.ax, -9, 7), 1.0, .8, dt), high = 1.04 + 1.05 * far, e0 = Math.asin(high / 7.0 / (1 + .5 * far)), e = clamp(e0 - look.pitch, .02, 1.35), over0 = .86;
+    const r = 7.0 + 3.7 * far + .02 * sp + this.dist.step(.085 * clamp(c.ax, -9, 7), 1.0, .8, dt), high = 1.46 + 1.05 * far, e0 = Math.asin(high / 7.0 / (1 + .5 * far)), e = clamp(e0 - look.pitch, .02, 1.35), over0 = .86;
     this.clear(c, c.x - Math.sin(a) * r * Math.cos(e), c.y - Math.cos(a) * r * Math.cos(e), dt, fresh, look.back ? 0 : sst(.12, .6, Math.abs(look.yaw))); const px = this.w.x, py = this.w.y, s = this.sd.s, under = road(clamp(s, 1, T.length)), flat = Math.max(Math.hypot(c.x - px, c.y - py), 1);
     // over the ground, over the bushes beside the road, and over a bank that would hide the car
     let need = 0; for (let i = 0; i < 3; i++) { const t = i / 3, q = T.project(px + (c.x - px) * t, py + (c.y - py) * t, s, this.sd), h = T.height(q.s, q.d) + (i ? .30 : .75), z = under + over0 + lift + r * Math.sin(e); need = Math.max(need, (h - (z + (c.z + .9 - z) * t)) / (1 - t)); }

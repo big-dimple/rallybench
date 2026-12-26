@@ -1,5 +1,6 @@
 /** Water on the windscreen: simulation of the drops, wiper, textures and bindings for the glass shader (glass.wgsl). docs/rain.md explains the whole. */
 import { BOX, SURFACE, SURFACE_WGSL, inset, planeOfSweep } from './surface';
+import { mpvFrame, mpvPoint } from '../world/mpv';
 import { Wiper } from './wiper';
 import simCode from './sim.wgsl?raw';
 import splatCode from './splat.wgsl?raw';
@@ -82,6 +83,15 @@ export class Rain {
   broken: GPUBuffer | null = null; private brokenGroup: { buffer: GPUBuffer; group: GPUBindGroup } | null = null;
   private async windows(base: string) {
     const r = await fetch(base + 'rain/panes.json'); if (!r.ok) throw new Error(`${r.status} panes`); const j = await r.json() as { vertices: number[]; indices: number[] }, d = this.d, up = (a: Float32Array | Uint16Array, usage: number) => { const b = d.createBuffer({ size: (a.byteLength + 3) & ~3, usage: usage | GPUBufferUsage.COPY_DST, label: 'windows' }), pad = new Uint8Array((a.byteLength + 3) & ~3); pad.set(new Uint8Array(a.buffer)); d.queue.writeBuffer(b, 0, pad); return b; };
+    // Preserve local drop coordinates. Move the pane and its reflection together.
+    for (let k = 0; k < j.vertices.length; k += 9) {
+      const q = j.vertices.slice(k, k + 3);
+      const p = mpvPoint(q), n = mpvFrame(q).normal(j.vertices.slice(k + 3, k + 6));
+      for (let a = 0; a < 3; a++) {
+        j.vertices[k + a] = p[a];
+        j.vertices[k + 3 + a] = n[a];
+      }
+    }
     this.panes = { vb: up(new Float32Array(j.vertices), GPUBufferUsage.VERTEX), ib: up(new Uint16Array(j.indices), GPUBufferUsage.INDEX), count: j.indices.length };
   }
   /** Drops on the side windows and the rear window, over the panes that the car has drawn before. The pass has a depth buffer (depth32float, reversed: near / distance), it is only read; formats = its colour targets, the first one is the picture.

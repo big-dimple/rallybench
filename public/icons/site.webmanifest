@@ -1,7 +1,7 @@
 {
-  "name": "Trollvei 84",
-  "short_name": "Trollvei 84",
-  "description": "A rally stage in the rain, in real time in the browser",
+  "name": "淀山湖土菜馆之路",
+  "short_name": "淀山湖土菜馆之路",
+  "description": "秋林拉力，三段赴宴。4.47 公里，开到土菜馆。",
   "start_url": "../",
   "scope": "../",
   "display": "fullscreen",

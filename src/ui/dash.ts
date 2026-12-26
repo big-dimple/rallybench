@@ -41,7 +41,7 @@ export class DashDisplay {
 
   constructor() {
     this.canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H });
-    this.ctx = this.canvas.getContext('2d', { alpha: false }) as Ctx; this.paint('N', [{ label: 'H2O', unit: '°C', value: '87' }, { label: 'OIL', unit: '°C', value: '99' }]);
+    this.ctx = this.canvas.getContext('2d', { alpha: false }) as Ctx; this.paint('N', [{ label: '水温', unit: '℃', value: '87' }, { label: '机油', unit: '℃', value: '99' }]);
   }
 
   /** Call it every frame. Returns true when the picture changed and has to be uploaded again (at most 30 times a second; in the film's layout only when the gear or a temperature changes). */
@@ -65,10 +65,10 @@ export class DashDisplay {
     if (n > this.splits && hud.phase === 'drive') this.splitUntil = hud.time + 3.2;
     if (n < this.splits) this.splitUntil = -1;
     this.splits = n;
-    if (hud.phase === 'countdown') return [{ label: 'REV', unit: 'rpm', value: String(Math.round(car.rpm / 50) * 50) }, { label: 'BOOST', unit: 'bar', value: (1.4 * car.boost).toFixed(1) }];
-    if (hud.phase === 'finish') { const t = hud.result?.time ?? hud.time; return [{ label: 'STAGE', unit: 'min', value: clock(t, 1) }, hud.result?.previousBest ? { label: 'DIFF', unit: 's', value: diff(t - hud.result.previousBest) } : { label: 'OIL', unit: '°C', value: this.oil.toFixed(0) }]; }
-    if (hud.phase === 'drive' && hud.time < this.splitUntil) { const q = hud.splits[n - 1]; return [{ label: 'SPLIT ' + n, unit: 's', value: clock(q.time, 1) }, q.delta === null ? { label: 'OIL', unit: '°C', value: this.oil.toFixed(0) } : { label: 'DIFF', unit: 's', value: diff(q.delta) }]; }
-    return [{ label: 'H2O', unit: '°C', value: this.water.toFixed(0) }, { label: 'OIL', unit: '°C', value: this.oil.toFixed(0) }];
+    if (hud.phase === 'countdown') return [{ label: '转速', unit: '转/分', value: String(Math.round(car.rpm / 50) * 50) }, { label: '增压', unit: '巴', value: (1.4 * car.boost).toFixed(1) }];
+    if (hud.phase === 'finish') { const t = hud.result?.time ?? hud.time; return [{ label: '赛段', unit: '分', value: clock(t, 1) }, hud.result?.previousBest ? { label: '差值', unit: '秒', value: diff(t - hud.result.previousBest) } : { label: '机油', unit: '℃', value: this.oil.toFixed(0) }]; }
+    if (hud.phase === 'drive' && hud.time < this.splitUntil) { const q = hud.splits[n - 1]; return [{ label: '分段 ' + n, unit: '秒', value: clock(q.time, 1) }, q.delta === null ? { label: '机油', unit: '℃', value: this.oil.toFixed(0) } : { label: '差值', unit: '秒', value: diff(q.delta) }]; }
+    return [{ label: '水温', unit: '℃', value: this.water.toFixed(0) }, { label: '机油', unit: '℃', value: this.oil.toFixed(0) }];
   }
 
   private paint(gear: string, f: Field[]) {
@@ -81,6 +81,9 @@ export class DashDisplay {
   }
 
   private text(s: string, x: number, y: number, size: number, align: 'left' | 'center' | 'right', color: string) {
+    if ([...s].some(ch => !DASH_FONT[ch])) {
+      const c = this.ctx; c.save(); c.fillStyle = color; c.font = `700 ${size * K}px "Microsoft YaHei", "Noto Sans CJK SC", sans-serif`; c.textAlign = align; c.textBaseline = 'alphabetic'; c.fillText(s, (x - X0) * K, (Y1 - y + DASH_BASELINE * size) * K); c.restore(); return;
+    }
     let w = 0; for (const ch of s) w += (DASH_FONT[ch] ?? DASH_FONT[' '])[0];
     const c = this.ctx, k = size * K / 1000; let px = (x - X0) * K - (align === 'left' ? 0 : align === 'right' ? w * k : w * k / 2); const py = (Y1 - y + DASH_BASELINE * size) * K; c.fillStyle = color;
     for (const ch of s) {

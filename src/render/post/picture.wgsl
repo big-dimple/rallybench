@@ -63,8 +63,16 @@ fn finish(c: vec3f, at: vec2u) -> vec4f { let q = c + noise(at, 3) * F.grain.w; 
 fn print(v: V) -> @location(0) vec4f {
   let at = vec2i(v.pos.xy); let e = textureLoad(layers, at, 0); let o = F.soft.yz / F.size.zw; let q = F.soft.zy / F.size.zw; let r = corner(v.uv); let edge = smoothstep(.30, 1.0, r);
   // The difference to a bell curve over 5 x 5 pixels sharpens the middle of the picture and softens the corners. Four samples between the pixels, set like a pinwheel, weigh 16 of the 24 neighbours exactly as the bell curve does; the others hardly count
-  let near = textureSampleLevel(layers, lin, v.uv + o, 0).a + textureSampleLevel(layers, lin, v.uv - o, 0).a + textureSampleLevel(layers, lin, v.uv + vec2f(-q.x, q.y), 0).a + textureSampleLevel(layers, lin, v.uv + vec2f(q.x, -q.y), 0).a;
-  let d = clamp((4 * e.a - near) * F.soft.x, -.5, .5) * (F.frame.z * (1 - edge) - F.frame.y * edge);
+  let a = textureSampleLevel(layers, lin, v.uv + o, 0).a;
+  let b = textureSampleLevel(layers, lin, v.uv - o, 0).a;
+  let c = textureSampleLevel(layers, lin, v.uv + vec2f(-q.x, q.y), 0).a;
+  let d0 = textureSampleLevel(layers, lin, v.uv + vec2f(q.x, -q.y), 0).a;
+  // Limit extra contrast to the neighbouring luminance range on sign edges and rain glints.
+  let lo = min(min(a, b), min(c, d0));
+  let hi = max(max(a, b), max(c, d0));
+  let detail = clamp((4 * e.a - (a + b + c + d0)) * F.soft.x, -.5, .5);
+  let bounded = clamp(detail, min(lo - e.a, 0), max(hi - e.a, 0));
+  let d = mix(detail, bounded, .65) * F.frame.z * (1 - .65 * edge) - detail * F.frame.y * edge;
   return finish(develop(e.rgb + d + grain(vec2u(at), e.a)), vec2u(at));
 }
 

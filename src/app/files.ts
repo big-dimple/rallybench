@@ -12,7 +12,7 @@ interface List { /** size of a piece */ part: number; files: Item[] }
 const STORE = 'trollvei-84', LANES = 8;
 /** The film look, the rain and the pages of the interface fetch their few files by themselves. */
 const OWN = /^(grade|rain|ui)\//;
-const ORDER = [/^stage\/(track|run)\./, /^sky\//, /^stage\/(light|ground_light)/, /^car\//, /^veg\/|^stage\/(scatter|litter)/, /^stage\//, /./], rank = (p: string) => ORDER.findIndex(r => r.test(p));
+const ORDER = [/^stage\/(track|run)\./, /^sky\//, /^stage\/(light|ground_light)/, /^(car|mpv)\//, /^veg\/|^stage\/(scatter|litter)/, /^stage\//, /./], rank = (p: string) => ORDER.findIndex(r => r.test(p));
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 export class Files extends Loader {
@@ -29,7 +29,7 @@ export class Files extends Loader {
   }
   override get total() { return this.all; }
   /** "48 of 190 MB" while something comes over the network */
-  get note() { const mb = (n: number) => (n / 1e6).toFixed(0); return this.wire && this.sum < this.all ? `${mb(this.sum)} of ${mb(this.all)} MB` : ''; }
+  get note() { const mb = (n: number) => (n / 1e6).toFixed(0); return this.wire && this.sum < this.all ? `${mb(this.sum)} / ${mb(this.all)} MB` : ''; }
 
   /** Does anything come over the network? */
   get online() { return this.wire; }

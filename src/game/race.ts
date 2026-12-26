@@ -220,7 +220,7 @@ export class Race implements Mate {
   /** A message has arrived. Nothing in it is believed that is not of the right kind. */
   told(o: any) {
     if (typeof o !== 'object' || !o) return; const v = this.view, num = (x: unknown): x is number => typeof x === 'number' && Math.abs(x) < 1e12;
-    if (o.k === 'hi') { if (v.there !== 'here') this.clock.clear(); v.there = 'here'; v.name = this.random ? decent(o.name) || 'Driver' : cleanName(o.name); v.other = o.board !== this.board; v.ready = o.ready === true && o.touch === this.coming; v.no = o.no === true && !v.ready; this.will = o.will !== false; if (this.state === 'race' && !v.left && !v.result) v.rival = v.name; if (this.on && !v.result) { if (o.at === 'lobby') v.left = true; else if (v.left && o.n === this.n) { v.left = false; this.again(); } } this.go(); }
+    if (o.k === 'hi') { if (v.there !== 'here') this.clock.clear(); v.there = 'here'; v.name = this.random ? decent(o.name) || '车手' : cleanName(o.name); v.other = o.board !== this.board; v.ready = o.ready === true && o.touch === this.coming; v.no = o.no === true && !v.ready; this.will = o.will !== false; if (this.state === 'race' && !v.left && !v.result) v.rival = v.name; if (this.on && !v.result) { if (o.at === 'lobby') v.left = true; else if (v.left && o.n === this.n) { v.left = false; this.again(); } } this.go(); }
     else if (o.k === 'go') { if (this.side && num(o.n) && num(o.t0)) this.begins(o.n, o.t0, o.touch === true); }
     else if (o.k === 'touch') { const c = contactOf(o.c); if (this.side) this.settle(c, o.by === 1 ? 'me' : o.by === 0 ? 'he' : '', o.fit !== false); else { if (c !== v.choice) this.settle(c, c === 'auto' ? '' : 'he', v.fit); this.tells(); } }
     else if (o.n !== this.n || !this.on) return;

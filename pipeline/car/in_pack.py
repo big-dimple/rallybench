@@ -233,7 +233,7 @@ def build(s):
     log(s, len(P), "points", meta["triangles"], [(n["name"], len(n["draws"])) for n in mn])
 
 
-FILM_SCREEN = dict(note="what the film's display shows; x, y in metres from the middle of the display's frame, the opening is .088 x .0445 centred at y = -.0042; size = height of the letters", gear=dict(text="5", x=-.0225, y=-.0045, size=.043), rows=[dict(label="H2O", value="89", unit="°C", y=.0085), dict(label="OIL", value="103", unit="°C", y=-.0125)], label=dict(x=.001, dy=.0036, size=.005), value=dict(right=.0405, dy=-.0055, size=.0128), unit=dict(right=.04, dy=.0036, size=.005), bar=dict(x=.0205, dy=.0036, w=.042, h=.006), white=[.8, .9, 1.0], whiteStrength=1.3, dim=[.35, .48, .6], dimStrength=.35, black=[.004, .005, .007])
+FILM_SCREEN = dict(note="what the film's display shows; x, y in metres from the middle of the display's frame, the opening is .088 x .0445 centred at y = -.0042; size = height of the letters", gear=dict(text="5", x=-.0225, y=-.0045, size=.043), rows=[dict(label="水温", value="89", unit="℃", y=.0085), dict(label="机油", value="103", unit="℃", y=-.0125)], label=dict(x=.001, dy=.0036, size=.005), value=dict(right=.0405, dy=-.0055, size=.0128), unit=dict(right=.04, dy=.0036, size=.005), bar=dict(x=.0205, dy=.0036, w=.042, h=.006), white=[.8, .9, 1.0], whiteStrength=1.3, dim=[.35, .48, .6], dimStrength=.35, black=[.004, .005, .007])
 LEDS = dict(count=10, rpm="lit when rpm > 5200 + 260 * index", colors=[[.02, 1.0, .06]] * 5 + [[1.0, .32, .01]] * 3 + [[1.0, .015, .005]] * 2, strength=[1.6] * 5 + [1.8] * 3 + [2.2] * 2, off=[.03, .03, .03])
 
 

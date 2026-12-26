@@ -24,7 +24,7 @@ export interface FilmLook {
 
 const FILM: FilmLook = {
   ev: 0, key: -4.5, auto: .3, close: 2.2, tau: .7, contrast: 1, sat: 1, temp: 0, tint: 0, open: .18, openFrom: -1.8, openMax: 1.8, window: 0, clarity: .1,
-  bloom: .022, veil: .003, halo: .02, flare: .5, flareFrom: 5, ghost: .5, ca: .6, vignette: .32, corner: .55, sharpen: .4, grain: .04,
+  bloom: .022, veil: .003, halo: .02, flare: .5, flareFrom: 5, ghost: .5, ca: .12, vignette: .32, corner: .08, sharpen: .64, grain: .04,
 };
 
 /** Cockpit: the main shot of the film. */

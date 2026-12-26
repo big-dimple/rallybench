@@ -59,8 +59,8 @@ export class App {
   constructor(readonly canvas: HTMLCanvasElement, readonly p: Params) {
     this.settings = p.ui && !p.test ? loadSettings() : { ...DEFAULT_SETTINGS }; if (p.quality) this.settings.quality = p.quality; if (p.grain !== null) this.settings.grain = p.grain;
     canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none;outline:none';
-    if (p.ui) this.ui = new UI(document.body, this.settings, { start: () => this.go(() => this.game?.start()), restart: () => this.go(() => this.game?.restart()), resume: () => this.go(() => this.game?.resume()), menu: () => this.game?.toMenu(), replay: () => this.game?.replay(), settings: s => this.use(s), fullscreen: () => this.fullscreen(), friend: c => { const code = newCode(); void this.voice.takes(code).then(() => { location.href = '?race=' + code + (c === 'auto' ? '' : '&contact=' + c); }); } }, { test: p.test || undefined, race: p.race !== null && !p.test ? this.desk() : null, seek: this.seek, voice: p.test ? null : this.voice }); if (this.ui && !p.test) this.talk(this.ui);
-    if (p.ui && !p.test) this.search(); Online.where = () => { const G = this.game; return G && (G.phase === 'drive' || G.phase === 'countdown') ? (G.car.s - START) / (FINISH - START) : null; };
+    if (p.ui) this.ui = new UI(document.body, this.settings, { start: tour => this.go(() => this.game?.start(tour)), restart: () => this.go(() => this.game?.restart()), resume: () => this.go(() => this.game?.resume()), menu: () => this.game?.toMenu(), replay: () => this.game?.replay(), settings: s => this.use(s), fullscreen: () => this.fullscreen(), friend: c => { const code = newCode(); void this.voice.takes(code).then(() => { location.href = '?race=' + code + (c === 'auto' ? '' : '&contact=' + c); }); } }, { test: p.test, localOnly: p.race === null, race: p.race !== null && !p.test ? this.desk() : null, seek: this.seek, voice: p.test || p.race === null ? null : this.voice }); if (this.ui && !p.test && p.race !== null) this.talk(this.ui);
+    if (p.ui && !p.test && p.race !== null) this.search(); Online.where = () => { const G = this.game; return G && (G.phase === 'drive' || G.phase === 'countdown') ? (G.car.s - START) / (FINISH - START) : null; };
   }
 
   // ---------------------------------------------------------------- start
@@ -69,18 +69,18 @@ export class App {
   }
   private fail(e: unknown) {
     console.error(e); window.__fail = e instanceof Unsupported ? e.message : e instanceof Error ? e.stack || e.message : String(e); this.stop();
-    if (e instanceof Unsupported) this.ui?.unsupported(e.message); else this.ui?.fatal('The game could not be started', /^Error: \d{3} /.test(String(e)) ? 'A part of the game did not arrive. Check the connection and load the page again.' : String(e instanceof Error ? e.message : e));
+    if (e instanceof Unsupported) this.ui?.unsupported(e.message); else this.ui?.fatal('游戏启动失败', /^Error: \d{3} /.test(String(e)) ? '部分资源没拉下来，检查下网络再刷新试试。' : String(e instanceof Error ? e.message : e));
   }
   private lost(reason: string) { if (this.dead) return; window.__fail = 'device lost: ' + reason; this.stop(); this.ui?.deviceLost(reason); }
   private stop() { this.dead = true; cancelAnimationFrame(this.raf); this.sound.hide(true); this.link?.dispose(); this.seek.stop(); this.voice.end(); this.watch?.dispose(); }
 
   private async load() {
-    const p = this.p; const loading = new Loading((x, step, detail) => this.ui?.loading(x, step, detail), () => this.files.note, () => this.files.online); this.times = loading.times; if (!navigator.gpu) throw new Unsupported('This browser has no WebGPU.'); const gpu = this.gpu = await initGpu(r => this.lost(r)), loader = this.files; loader.onProgress = loading.arrived; await loader.init();
-    const track = this.track = await loading.run('Stage', 2, async () => { const [a, b] = await Promise.all([loader.pack('stage/track.pack'), loader.pack('stage/run.pack')]), [x, y, z] = await Promise.all([a.get('x'), a.get('y'), a.get('z')]); this.ui?.setTrack(x, y, z, a.meta.length); return (WIDE ? WideTrack : Track).from(a, b); }); if (this.ui) this.ui.board = () => fingerprint(track);
+    const p = this.p; const loading = new Loading((x, step, detail) => this.ui?.loading(x, step, detail), () => this.files.note, () => this.files.online); this.times = loading.times; if (!navigator.gpu) throw new Unsupported('当前浏览器不支持 WebGPU。'); const gpu = this.gpu = await initGpu(r => this.lost(r)), loader = this.files; loader.onProgress = loading.arrived; await loader.init();
+    const track = this.track = await loading.run('赛道', 2, async () => { const [a, b] = await Promise.all([loader.pack('stage/track.pack'), loader.pack('stage/run.pack')]), [x, y, z] = await Promise.all([a.get('x'), a.get('y'), a.get('z')]); this.ui?.setTrack(x, y, z, a.meta.length); return (WIDE ? WideTrack : Track).from(a, b); }); if (this.ui) this.ui.board = () => fingerprint(track);
     const S = this.scene = new Scene(gpu, this.canvas, track, p, { w: p.w, h: p.h }); if (p.car) S.R.car.car.folder = p.car; this.stats = new Stats(S.R, this.pace); this.hooks();
-    await Promise.all([S.load(loader, loading, p.no), p.audio ? loading.tryRun('Sound', 1, () => this.sound.load(loader, WIDE)) : null]);
+    await Promise.all([S.load(loader, loading, p.no), p.audio ? loading.tryRun('音效', 1, () => this.sound.load(loader, WIDE)) : null]);
     if (p.film !== null) { this.film = new FilmMoment(track, p.shot); await this.settleSize(); return; }
-    this.game = new Game(track, null, this.settings); this.game.counts = !p.test && p.race === null; if (p.cam) this.game.camera = this.game.menuCamera = p.cam; await loading.run('Shaders', 2, () => this.warmUp(x => loading.part('Shaders', x))); if (p.race !== null) this.meet(); this.use(this.settings); loader.release();
+    this.game = new Game(track, null, this.settings); this.game.counts = !p.test && p.race === null; if (p.cam) this.game.camera = this.game.menuCamera = p.cam; await loading.run('着色器编译', 2, () => this.warmUp(x => loading.part('着色器编译', x))); if (p.race !== null) this.meet(); this.use(this.settings); loader.release();
   }
 
   /** name of the own driver in an online race; how far this page is with loading */
@@ -114,8 +114,8 @@ export class App {
   private meet() { const R = this.race = new Race(this.game!); R.eyes = () => !document.hidden; R.called(this.who); document.addEventListener('visibilitychange', () => R.looked()); this.game!.toMenu(); R.alone(...this.terms); this.listen(); }
   /** A page that nobody sees gets no pictures, but the race goes on with every word from him. */
   private listen() {
-    const R = this.race, L = this.link; if (!R) return; R.random = this.random; const wake = () => { if (!document.hidden) return; R.wake(); L?.is(this.who, R.state); if (R.state === 'go') this.ring('The race starts'); }, dress = () => { this.scene.R.car.wear(L?.side === 1); }; dress();
-    L?.listen({ state: dress, linked: (line, side) => { dress(); this.alone = 0; R.arrives(); R.linked(line, side); this.ring(this.random ? 'Your opponent is here' : 'Your friend is here'); }, gone: () => { if (this.random && R.state !== 'race' && R.state !== 'over') this.onward = true; R.leaves(); }, heard: m => { R.heard(m); wake(); }, told: o => { R.told(o); wake(); } });
+    const R = this.race, L = this.link; if (!R) return; R.random = this.random; const wake = () => { if (!document.hidden) return; R.wake(); L?.is(this.who, R.state); if (R.state === 'go') this.ring('比赛开始'); }, dress = () => { this.scene.R.car.wear(L?.side === 1); }; dress();
+    L?.listen({ state: dress, linked: (line, side) => { dress(); this.alone = 0; R.arrives(); R.linked(line, side); this.ring(this.random ? '对手已就位' : '好友已就位'); }, gone: () => { if (this.random && R.state !== 'race' && R.state !== 'over') this.onward = true; R.leaves(); }, heard: m => { R.heard(m); wake(); }, told: o => { R.told(o); wake(); } });
   }
   /** Once per picture on the page of a race: the server hears what this page does; a stranger who does not come is not waited for. */
   private attend(dt: number) {
@@ -125,7 +125,7 @@ export class App {
   private search() {
     const S = this.seek, page = this.p.race !== null; S.onroom = (code, side, contact) => { const terms: Terms = [contact, contact === 'auto' ? '' : S.contact === contact ? 'me' : 'he']; if (page) { S.stop(); this.enterRoom(code, true, side, terms); return; } keep(code, terms); location.assign(`${location.pathname}?race=${code}&random=1${side ? '&side=1' : ''}`); };
     // on the page of a race everybody waits only for this; in the solo game somebody may be in the middle of a drive and is asked
-    S.onfound = () => { this.ring('Opponent found'); if (page) { if (!document.hidden) S.yes(); return; } const G = this.game; if (G && (G.phase === 'drive' || G.phase === 'countdown')) G.pause(); }; document.addEventListener('visibilitychange', () => { if (page && !document.hidden) S.yes(); }); if (page && this.p.any) S.start(this.who, loadContact());
+    S.onfound = () => { this.ring('找到对手'); if (page) { if (!document.hidden) S.yes(); return; } const G = this.game; if (G && (G.phase === 'drive' || G.phase === 'countdown')) G.pause(); }; document.addEventListener('visibilitychange', () => { if (page && !document.hidden) S.yes(); }); if (page && this.p.any) S.start(this.who, loadContact());
   }
 
   /** Everything that will be drawn is drawn once behind the loading screen: shaders are compiled, textures arrive, buffers get their size. */
@@ -142,7 +142,13 @@ export class App {
   /** size of the output while loading: the full size of a large window would need a gigabyte only for the measurement */
   private first = 1;
   /** ?w= &h= ask for exactly this size */
-  private preset(gently = false) { const q = PRESETS[this.settings.quality]; this.pace.use(this.p.w ? { ...q, size: 1 } : q, gently); this.scene.quality(q); }
+  private preset(gently = false) {
+    const q = PRESETS[this.settings.quality];
+    // Keep the frame scheduler and the user's pixel cap even with dynamic resolution off.
+    if (this.settings.nativeResolution) this.pace.use({ ...q, size: 1, scale: [1, 1] }, gently);
+    else this.pace.use(this.p.w ? { ...q, size: 1 } : q, gently);
+    this.scene.quality(q);
+  }
 
   /** What does the picture cost on this machine? Three sizes, a third of a second each. The car stands at the start line and the camera sits in it: what the player sees first. */
   private async calibrate(tell: () => void) {

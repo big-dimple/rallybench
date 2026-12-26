@@ -63,7 +63,7 @@ def bulkhead(k):
         for q in (-.15, .10): k.mark(up, "bead", [(q, .85, .69), (q, .85, .80)], width=.02, h=.004)
         k.mark(up, "sealer", [(-.64, .8, .662), (-.44, .84, .662), (0, .852, .662), (.44, .84, .662), (.64, .8, .662)], width=.009)
         for q in np.linspace(-.42, .42, 12): k.mark(up, "spot", (q, .85, .818), r=.003)
-        p = k.mark(up, "label", (.20, .85, .755), size=(.085, .045), text="VARG|TYP 84 R5T|Nr. 0017", ink=(.03, .03, .03), paper=(.50, .50, .48), metal=1)
+        p = k.mark(up, "label", (.20, .85, .755), size=(.085, .045), text="野狼|84 R5T 型|编号 0017", ink=(.03, .03, .03), paper=(.50, .50, .48), metal=1)
         k.mark(up, "label", (.07, .85, .765), size=(.055, .03), text="1-2-4-5-3", ink=(.02, .02, .02), paper=(.70, .66, .55))
         with k.on(mat="alu"):
             with k.on(at=frame((.245, .848, .705), (1, 0, 0), (0, 1, 0))): d = k.box((-.05, -.021, 0), (.05, .021, .0025), .0007, far=False); [k.bolt((a, b, .0025), (0, 0, 1), .009, .003, mat="steel") for a in (-.042, .042) for b in (-.014, .014)]
@@ -82,7 +82,7 @@ def engine(k):
         cam_cover(k)
         # toothed belt case
         out = [(-.118, -.05), (.118, -.05), (.128, .10), (.120, .28), (.098, .352), (.060, .372), (-.060, .372), (-.098, .352), (-.120, .28), (-.128, .10)]
-        with k.on(at=ALONG, mat="plastic"): t = k.prism([(a, -c) for a, c in out], 1.657, 1.697, .007, (0, 1)); [k.mark(t, "bead", [(a, 1.697, .20), (a * .8, 1.697, .33)], width=.010, h=.003) for a in (-.08, -.04, .04, .08)]; k.mark(t, "bead", [(-.10, 1.697, .17), (.10, 1.697, .17)], width=.012, h=.003); k.mark(t, "label", (.0, 1.697, .27), size=(.06, .03), text="ZAHNRIEMEN", ink=(.02, .02, .02), paper=(.72, .58, .05))
+        with k.on(at=ALONG, mat="plastic"): t = k.prism([(a, -c) for a, c in out], 1.657, 1.697, .007, (0, 1)); [k.mark(t, "bead", [(a, 1.697, .20), (a * .8, 1.697, .33)], width=.010, h=.003) for a in (-.08, -.04, .04, .08)]; k.mark(t, "bead", [(-.10, 1.697, .17), (.10, 1.697, .17)], width=.012, h=.003); k.mark(t, "label", (.0, 1.697, .27), size=(.06, .03), text="正时皮带", ink=(.02, .02, .02), paper=(.72, .58, .05))
         [k.bolt((a, 1.697, c), (0, 1, 0), .013, .006, .009) for a, c in ((-.098, .30), (.098, .30), (-.112, .12), (.112, .12), (0, .357))]
         # clutch bell, starter
         with k.on(at=ALONG, mat="cast", den=.65): k.lathe([(.13, .955), (.150, .965), (.176, 1.085), (.188, 1.100), (.188, 1.126), (.10, 1.130)], 20, 8); [k.box((.182 * math.cos(q) - .010, .182 * math.sin(q) - .010, 1.09), (.182 * math.cos(q) + .010, .182 * math.sin(q) + .010, 1.13), .004, far=False) for q in np.radians(range(200, 341, 28))]
@@ -95,7 +95,7 @@ def cam_cover(k):
         with k.on(at=ALONG): c = k.prism([(a, -b) for a, b in sec], 1.143, 1.644, .006)
         body = k.charts[-3:]
         for q in (-.048, -.032, .032, .048): k.mark(body, "rib", [(q, 1.165, .374), (q, 1.622, .374)], width=.006, h=.0035)
-        k.mark(body, "relief", (0, 1.37, .374), size=(.052, .25), text="VARG  R5 TURBO", h=.002, turn=90)
+        k.mark(body, "relief", (0, 1.37, .374), size=(.052, .25), text="野狼 R5 涡轮增压", h=.002, turn=90)
         fl = k.box((-.099, 1.139, .3002), (.099, 1.648, .3075), .001, (0, 1), den=.8)
         for y in np.linspace(1.165, 1.622, 6): [k.bolt((a, y, .3075), (0, 0, 1), .0125, .008, .0085) for a in (-.0935, .0935)]
     with k.on(at=shift(.012, 1.588, .372), mat="black", look=dict(oil=.8)): c = k.lathe([(.030, 0), (.030, .005), (.0265, .005), (.0265, .018), (.023, .021), (0, .021)], 16, 6); k.box((-.022, -.004, .021), (.022, .004, .0265), .0015, far=False)
@@ -115,7 +115,7 @@ def intake(k):
     with k.on(look=dict(dust=.55, oil=.25, mud=.12)):
         cx, cz = -.232, .658
         with k.on(mat="cast"):
-            path = [(cx, y, cz) for y in np.linspace(1.165, 1.60, 9)]; p = k.sweep(path, rounded(.094, .082, .026, 2), fixed=True, caps=(1, 1), fi=(0, 4, 8), fj=(0, 3, 6, 9, 12)); k.mark(p, "relief", (cx, 1.40, cz + .041), size=(.036, .20), text="VARG", h=.0025, turn=-90); [k.mark(p, "rib", [(cx - .035, y, cz + .041), (cx + .035, y, cz + .041)], width=.006, h=.003) for y in (1.20, 1.235, 1.27, 1.525, 1.56)]
+            path = [(cx, y, cz) for y in np.linspace(1.165, 1.60, 9)]; p = k.sweep(path, rounded(.094, .082, .026, 2), fixed=True, caps=(1, 1), fi=(0, 4, 8), fj=(0, 3, 6, 9, 12)); k.mark(p, "relief", (cx, 1.40, cz + .041), size=(.036, .20), text="野狼", h=.0025, turn=-90); [k.mark(p, "rib", [(cx - .035, y, cz + .041), (cx + .035, y, cz + .041)], width=.006, h=.003) for y in (1.20, 1.235, 1.27, 1.525, 1.56)]
             for i, y in enumerate(CYL): k.tube([(cx + .040, y + .010, cz + .006), (cx + .085, y + .006, cz + .016), (cx + .125, y, cz + .004), (cx + .168, y, cz - .028)], .0205, 10, step=.05, bend=22)
             for i, y in enumerate(CYL):
                 with k.on(at=frame((-.069, y, .635), (0, 1, 0), (-.84, 0, .54))): k.prism(rounded(.074, .052, .012, 1), -.012, -.002, .002, (0, 1), far=False); [k.bolt((a, 0, -.002), (0, 0, 1), .0125, .008, .0085) for a in (-.030, .030)]
@@ -179,7 +179,7 @@ def front_of_engine(k):
         with k.on(at=ALONG @ shift(0, -.50, 0), mat="black"): k.lathe([(0, 1.752), (.040, 1.754), (.046, 1.762), (.046, 1.800)], 14, 6)
         # air box with clips
         with k.on(mat="plastic", look=dict(dust=.7)):
-            k.box((.236, 1.634, .500), (.440, 1.772, .604), .008, (0, 0)); lid = k.box((.231, 1.629, .604), (.445, 1.777, .655), .009, (0, 1)); [k.mark(lid, "bead", [(q, 1.65, .655), (q, 1.755, .655)], width=.010, h=.003) for q in np.linspace(.262, .414, 6)]; k.mark(lid, "label", (.338, 1.70, .655), size=(.07, .035), text="LUFTFILTER|ALLE 500 KM", ink=(.75, .75, .72), paper=(.03, .03, .03))
+            k.box((.236, 1.634, .500), (.440, 1.772, .604), .008, (0, 0)); lid = k.box((.231, 1.629, .604), (.445, 1.777, .655), .009, (0, 1)); [k.mark(lid, "bead", [(q, 1.65, .655), (q, 1.755, .655)], width=.010, h=.003) for q in np.linspace(.262, .414, 6)]; k.mark(lid, "label", (.338, 1.70, .655), size=(.07, .035), text="空气滤芯|每 500 公里检查", ink=(.75, .75, .72), paper=(.03, .03, .03))
             [k.box((a, b, .585), (a + c, b + d, .628), .001, mat="steel", far=False) for a, b, c, d in ((.27, 1.777, .012, .003), (.39, 1.777, .012, .003), (.228, 1.70, .003, .012), (.29, 1.626, .012, .003), (.40, 1.626, .012, .003))]
             k.tube([(.44, 1.72, .56), (.485, 1.722, .565), (.53, 1.735, .575), (.555, 1.752, .59)], .031, 12, mat="corrugated", step=.04)
 
@@ -205,7 +205,7 @@ def vessels(k):
             k.lathe([(.05, .425), (.066, .435), (.066, .672), (.060, .690), (.030, .697), (.030, .706)], 20, 8, mat="alu", look=dict(oil=.4)); k.lathe([(.034, .706), (.034, .720), (.028, .724), (0, .724)], 14, 6, mat="black"); [k.lathe([(.0665, z), (.0685, z), (.0685, z + .016), (.0665, z + .016)], 20, 0, mat="steel", crease=40) for z in (.49, .625)]
         k.tube([(.33, .93, .70), (.325, .95, .735), (.30, 1.02, .735), (.235, 1.06, .66), (.165, 1.09, .56), (.14, 1.13, .50)], .0105, 8, mat="braid", step=.05); k.tube([(.355, .955, .455), (.33, 1.01, .45), (.27, 1.05, .43), (.2, 1.07, .37)], .0125, 8, mat="braid", step=.06, far=False); k.tube([(.336, .926, .690), (.330, .930, .706)], .013, 6, smooth=False, mat="fit_blue", far=False)
         with k.on(mat="bottle", look=dict(liquid=.655)):
-            b = k.prism(rounded(.112, .150, .022, 2, (.380, 1.075)), .588, .716, .008); k.mark(b, "seam", [(.324, 1.02, .652), (.324, 1.13, .652)], width=.004, h=.002); k.mark(k.charts[-3:], "label", (.324, 1.075, .668), size=(.045, .022), text="MAX|MIN", ink=(.05, .05, .05), paper=None)
+            b = k.prism(rounded(.112, .150, .022, 2, (.380, 1.075)), .588, .716, .008); k.mark(b, "seam", [(.324, 1.02, .652), (.324, 1.13, .652)], width=.004, h=.002); k.mark(k.charts[-3:], "label", (.324, 1.075, .668), size=(.045, .022), text="上限|下限", ink=(.05, .05, .05), paper=None)
         with k.on(at=shift(.392, 1.052, .716)): k.lathe([(.024, 0), (.024, .010)], 14, 6, mat="bottle"); k.lathe([(.029, .010), (.029, .026), (.025, .030), (0, .030)], 16, 6, mat="cap_blue")
         k.box((.32, .995, .578), (.445, 1.155, .586), .001, mat="zinc", far=False); k.tube([(.352, 1.146, .70), (.342, 1.162, .708), (.30, 1.165, .725), (.20, 1.12, .70), (.10, 1.10, .665), (.03, 1.105, .632)], .0088, 7, mat="hose", step=.055)
         # heater hoses

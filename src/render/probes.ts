@@ -97,7 +97,7 @@ export class Probes {
 
   async load(loader: Loader) {
     const R = this.R, d = R.gpu.device; (R as { car?: { setLight?(c: GPUTexture, l: GPUBuffer, p: GPUTexture, his?: GPUBuffer): void } }).car?.setLight?.(this.cube, this.lobes, this.pano, this.his?.lobes);
-    const p = await loader.pack('car/pano.pack').catch(() => null); if (!p) { console.warn('no picture of the cabin yet, reflections inside use a stand-in'); return; }
+    const p = await loader.pack('mpv/pano.pack').catch(() => null); if (!p) { console.warn('no picture of the cabin yet, reflections inside use a stand-in'); return; }
     const [n, h, w] = p.shape('lobes'), a = await p.get<Uint8Array>('lobes'), mask = await p.get<Uint8Array>('mask'), tint = await p.get<Uint8Array>('tint'), t = new Uint8Array(w * h * 24), c = new Uint8Array(w * h * 4), k = w * h;
     for (let i = 0; i < n; i++) { const o = (i >> 2) * k * 4 + (i & 3), s = i * k; for (let q = 0; q < k; q++) t[o + q * 4] = a[s + q]; } for (let q = 0; q < k; q++) { c[q * 4] = tint[q * 3]; c[q * 4 + 1] = tint[q * 3 + 1]; c[q * 4 + 2] = tint[q * 3 + 2]; c[q * 4 + 3] = mask[q]; }
     const T = d.createTexture({ size: [w, h, 6], format: 'rgba8unorm', usage: 6, label: 'light in the cabin panorama' }), C = d.createTexture({ size: [w, h], format: 'rgba8unorm', usage: 6, label: 'colour of the cabin panorama' }); d.queue.writeTexture({ texture: T }, t, { bytesPerRow: w * 4, rowsPerImage: h }, [w, h, 6]); d.queue.writeTexture({ texture: C }, c, { bytesPerRow: w * 4 }, [w, h]); this.panoBind(T, C, p.meta.scale ?? new Float32Array(24).fill(1));

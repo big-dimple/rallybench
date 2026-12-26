@@ -36,7 +36,7 @@ export function checkTimes(o: any): string {
   const drive = o.time - o.pen * 1000, at = [0, ...o.splits, drive]; for (let i = 1; i < 5; i++) if ((at[i] - at[i - 1]) / 1000 < (LINES[i] - LINES[i - 1]) / VMAX + (i === 1 ? LAUNCH : 0)) return 'too fast'; return o.top < (LINES[4] - LINES[0]) / (drive / 1000) - .1 ? 'slower than its average' : '';
 }
 /** Name for somebody whose own name cannot stand in public; always the same for the same browser. */
-export const neutral = (id: string) => 'Driver ' + (1000 + parseInt(id.slice(0, 7), 16) % 9000);
+export const neutral = (id: string) => '车手 ' + (1000 + parseInt(id.slice(0, 7), 16) % 9000);
 
 /** Public mark of a driver, made of the secret number and the name (cyrb53, 53 bits): enough to find the own line, of no use to find the number. */
 export function tagOf(id: string, name: string): string {

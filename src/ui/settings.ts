@@ -24,23 +24,24 @@ export type Row = Choice | Scale;
 
 const choice = (key: keyof Settings, label: string, options: [any, string][], help: string, group?: string): Choice => ({ kind: 'choice', key, label, options, help, group, valid: v => options.some(o => o[0] === v) });
 const scale = (key: keyof Settings, label: string, min: number, max: number, step: number, text: (v: number) => string, help: string, group?: string): Scale => ({ kind: 'scale', key, label, min, max, step, text, help, group, valid: v => typeof v === 'number' && v >= min && v <= max });
-const percent = (v: number) => v < .005 ? 'Off' : Math.round(v * 100) + ' %';
+const percent = (v: number) => v < .005 ? '关' : Math.round(v * 100) + ' %';
 
 export const ROWS: Row[] = [
-  choice('quality', 'Graphics', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], 'Forest, reflections and light. High is the look of the film.', 'Picture'),
-  choice('maxPixels', 'Sharpness', [[1280, '1280 px'], [1600, '1600 px'], [1920, '1920 px'], [2560, '2560 px'], [3840, '3840 px']], 'Longest side of the rendered picture. The first thing to lower on a weak graphics card.'),
-  scale('motionBlur', 'Motion blur', 0, 1, .1, percent, '100 % is the open shutter of the film camera.'),
-  scale('grain', 'Film grain', 0, 1, .1, percent, 'Grain of the film stock.'),
-  scale('fov', 'Field of view', 50, 90, 2, v => v + '°', 'The camera of the film has 66°.'),
-  scale('cameraShake', 'Camera shake', 0, 1, .1, percent, 'The camera is bolted to the roll cage.'),
-  choice('gearbox', 'Gearbox', [['auto', 'Automatic'], ['manual', 'Manual']], 'Six gears. Manual: you change them yourself.', 'Driving'),
-  scale('steeringHelp', 'Steering help', 0, 1, .1, percent, 'Helps to catch a slide. Off is for wheels and brave people.'),
-  choice('units', 'Units', [['km/h', 'km/h'], ['mph', 'mph']], 'Speed and distance.'),
-  choice('ghost', 'Ghost', [[true, 'On'], [false, 'Off']], 'Your best run drives along as a car of light.'),
-  choice('hud', 'Instruments', [[true, 'On'], [false, 'Off']], 'Off: only the car, the road and the time at the finish.'),
-  scale('volume', 'Volume', 0, 1, .1, percent, 'Everything you hear.', 'Sound'),
-  scale('engineVolume', 'Engine', 0, 1, .1, percent, 'Engine, turbo, gearbox.'),
-  scale('effectsVolume', 'Road and rain', 0, 1, .1, percent, 'Tyres, stones, water, wiper.'), ...VOICE_ROWS,
+  choice('quality', '画质档位', [['low', '低'], ['medium', '中'], ['high', '高'], ['ultra', '极致']], '画质越高，路面和树木的细节越清楚。帧率偏低时可调至中或低。', '画面'),
+  choice('nativeResolution', '渲染分辨率', [[false, '自适应'], [true, '原生']], '自适应会根据帧率调整分辨率。原生按屏幕像素绘制，受长边上限约束，显卡负担更高。'),
+  choice('maxPixels', '长边上限', [[1280, '1280 px'], [1600, '1600 px'], [1920, '1920 px'], [2560, '2560 px'], [3840, '3840 px']], '画布长边最多使用多少像素。画面卡顿时可降低上限。'),
+  scale('motionBlur', '动态模糊', 0, 1, .1, percent, '默认 30%。调低后，高速过弯时路边的景物更清楚。'),
+  scale('grain', '胶片颗粒', 0, 1, .1, percent, '默认 10%。调到 0 可关闭胶片噪点。'),
+  scale('fov', '视野 FOV', 50, 90, 2, v => v + '°', '原作短片机位为 66°。'),
+  scale('cameraShake', '镜头抖动', 0, 1, .1, percent, '机位刚性固定在防滚架上随车身震动。'),
+  choice('gearbox', '变速箱', [['auto', '自动挡'], ['manual', '手动挡']], '6 速变速箱，手动模式需自己换挡。', '驾驶'),
+  scale('steeringHelp', '转向辅助', 0, 1, .1, percent, '帮你在侧滑时救车，调成「关」留给方向盘玩家和狠人。'),
+  choice('units', '速度单位', [['km/h', '公里/时'], ['mph', '英里/时']], '车速与距离单位。'),
+  choice('ghost', '幽灵车', [[true, '开'], [false, '关']], '把你的最佳成绩投影成一台光影幽灵车陪跑。'),
+  choice('hud', '仪表盘', [[true, '开'], [false, '关']], '关掉后只留车、路和冲线时间，沉浸拉满。'),
+  scale('volume', '总音量', 0, 1, .1, percent, '全局声音大小。', '音效'),
+  scale('engineVolume', '引擎声浪', 0, 1, .1, percent, '发动机、涡轮泄压、变速箱啸叫。'),
+  scale('effectsVolume', '路噪与雨声', 0, 1, .1, percent, '轮胎抓地、碎石打底盘、涉水与雨刮声。'), ...VOICE_ROWS,
 ];
 
 /** One step to the left or right; choices stop at the ends. */

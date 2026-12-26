@@ -100,6 +100,8 @@ export interface Settings {
   quality: Quality;
   /** output pixels per CSS pixel is limited so that the longer side stays below this */
   maxPixels: number;
+  /** Preserve the full drawing size within the output limit. */
+  nativeResolution: boolean;
   /** 0 = off, 1 = shutter of the film */
   motionBlur: number;
   grain: number;
@@ -120,7 +122,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  quality: 'high', maxPixels: 2560, motionBlur: 1, grain: 1, fov: 66, cameraShake: 1, gearbox: 'auto', steeringHelp: .5, units: 'km/h', ghost: true, hud: true, volume: .8, engineVolume: 1, effectsVolume: 1, voiceVolume: 1, talk: 'on', talkKey: 'KeyT', microphone: '',
+  quality: 'high', maxPixels: 2560, nativeResolution: false, motionBlur: .3, grain: .1, fov: 66, cameraShake: 1, gearbox: 'auto', steeringHelp: .5, units: 'km/h', ghost: true, hud: true, volume: .8, engineVolume: 1, effectsVolume: 1, voiceVolume: 1, talk: 'on', talkKey: 'KeyT', microphone: '',
 };
 
 /** Times of a run, seconds. */
@@ -141,7 +143,7 @@ export interface HudState {
   gear: number;
   rpm: number;
   /** progress over the stage 0 … 1 and metres to go */
-  progress: number; toGo: number;
+  progress: number; toGo: number; /** Zero-based leg on the three-leg route. Omitted on a sprint. */ leg?: number;
   splits: { at: number; time: number; delta: number | null }[];
   best: number | null;
   /** next corner for the pace note: metres to it, 1 = hairpin … 6 = flat out, side −1 / +1 */

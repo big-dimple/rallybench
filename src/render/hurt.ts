@@ -84,6 +84,13 @@ export class Hurt {
     const d = this.gpu.device, car = this.car, U = GPUBufferUsage, outside = car.sets.get('exterior'), cabin = car.sets.get('cabin'), raw = outside?.raw; if (!outside || !raw) return; const p = await loader.pack<HurtMeta>(`${car.folder}/hurt.pack`), a = await p.all('ib', 'extra', 'mid', 'part', 'room', 'cabin', 'cabin_ib', 'cabin_mid', 'cabin_cut', 'room_in', 'cabin_in'), all = new Uint8Array(raw.length + a.extra.length), vb = (all.set(raw), all.set(a.extra as Uint8Array, raw.length), refine(all, a.mid as Uint32Array, a.part as Uint8Array)), node = outside.nodes.find(n => n.meta.name === 'body')!; outside.raw = undefined; this.body = node.id;
     const by = new Map(node.meta.draws.map(x => [x.name, x])); for (const x of p.meta.draws) { const o = by.get(x.name)!; for (const [part, first, count] of x.parts) this.pieces.push({ kind: o.kind, lod: o.lod ?? 0, part: part & 63, first, count, index: o.index ?? 0, name: x.name, hero: o.hero !== 0, tight: part > 63 }); }
     this.panes = this.pieces.filter(x => x.kind === 'glass'); this.rest = bufferOf(d, vb, U.VERTEX | U.STORAGE, 'bodywork'); this.bent = d.createBuffer({ size: vb.byteLength / 20 * BENT, usage: U.VERTEX | U.STORAGE | U.COPY_SRC, label: 'bodywork, bent' }); this.ib = bufferOf(d, a.ib, U.INDEX, 'bodywork indices'); this.dentBuf = d.createBuffer({ size: MOST * DENT * 4, usage: U.STORAGE | U.COPY_DST, label: 'dents' }); this.points = this.outermost(vb, a.ib as Uint32Array, node.meta.lo, node.meta.size);
+    // Keep the original support points for detached parts, then apply the
+    // same trim as the undamaged MPV. No rally lights reappear after a bump.
+    const omit: number[] | undefined = outside.meta.omitParts;
+    if (omit) {
+      this.pieces = this.pieces.filter(x => !omit.includes(x.part) && !x.name.startsWith('stickers'));
+      this.panes = this.pieces.filter(x => x.kind === 'glass');
+    }
     const under = await car.load(loader, textures, 'under').then(() => car.sets.get('under') ?? null, () => null), dents = shader(d, noiseCode + dentCode, 'dents'), layout = d.createPipelineLayout({ bindGroupLayouts: [this.work] }), [skin, inner] = await Promise.all(['skin', 'cabin'].map(entryPoint => d.createComputePipelineAsync({ label: entryPoint, layout, compute: { module: dents, entryPoint } })));
     const room = (...all: Uint8Array[]) => all.map(x => bufferOf(d, x, U.STORAGE)), copy = (vb: GPUBuffer, label: string) => d.createBuffer({ size: vb.size, usage: U.VERTEX | U.STORAGE, label });
     this.job(skin, this.rest, room(a.room as Uint8Array, a.room_in as Uint8Array), this.bent, vb.length / 20, node.meta.lo, node.meta.size); if (cabin?.raw && cabin.rawIndex) {

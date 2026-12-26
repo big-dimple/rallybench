@@ -17,8 +17,8 @@ const LONG = 40, CUT = 3, NEWS = 7;
 export const waited = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 /** Is there a search? */
 export const seeks = (v: SeekView) => v.state !== 'off';
-/** 76 online, 3 looking, 2 races on the road */
-export const crowd = (v: { online: number; looking: number; races?: number }, mine = true) => [v.online ? v.online.toLocaleString('en') + ' online' : '', !v.online && !v.looking ? '' : mine && v.looking < 2 ? 'nobody else is looking yet' : v.looking ? v.looking.toLocaleString('en') + ' looking' : '', v.races ? `${v.races.toLocaleString('en')} race${v.races > 1 ? 's' : ''} on the road` : ''].filter(Boolean).join(', ');
+/** 76 人在线，3 人匹配中，2 场比赛进行中 */
+export const crowd = (v: { online: number; looking: number; races?: number }, mine = true) => [v.online ? v.online.toLocaleString('zh-CN') + ' 人在线' : '', !v.online && !v.looking ? '' : mine && v.looking < 2 ? '暂时没有其他人匹配' : v.looking ? v.looking.toLocaleString('zh-CN') + ' 人匹配中' : '', v.races ? `${v.races.toLocaleString('zh-CN')} 场比赛进行中` : ''].filter(Boolean).join('，');
 
 /** What the place of the opponent says while he is looked for. The same on the loading screen of a race (Arrival) and on the page of the search. */
 export class Quest {
@@ -28,8 +28,8 @@ export class Quest {
   tick(v: SeekView, dt: number, no: string, own: Contact | null = null) {
     this.clock += dt; if (v.state !== this.state) { if (v.news === 'lost' && v.state === 'looking' && (this.state === 'found' || this.state === 'go')) this.news = this.clock + NEWS; this.state = v.state; this.since = this.clock; } const P = this.plate, cut = v.state === 'line' && this.clock - this.since > CUT, hit = v.state === 'found' || v.state === 'go', both = agreed(own, v);
     P.el.dataset.seek = cut ? 'cut' : v.state; this.long.set(v.name.length > 12);
-    if (hit) P.set(no, '', '', v.name, (v.state === 'go' ? 'Both have said yes. Here we go' : v.me && !v.he ? 'was found, waiting for the answer' : v.he ? 'is there and has said yes' : 'was found') + (both && both !== 'auto' && both !== own ? ', contact ' + both : ''));
-    else P.set('?', waited(v.time), '', cut ? 'No connection' : 'Looking for an opponent', cut ? 'Trying to reach the server again' : v.state === 'line' ? 'Asking the server' : this.clock < this.news ? `${v.name} has gone, the search goes on` : crowd(v), true);
+    if (hit) P.set(no, '', '', v.name, (v.state === 'go' ? '双方已同意，准备发车' : v.me && !v.he ? '已找到对手，等待你回答' : v.he ? '对手已同意' : '已找到对手') + (both && both !== 'auto' && both !== own ? '，碰撞' + (both === 'on' ? '开启' : '关闭') : ''));
+    else P.set('?', waited(v.time), '', cut ? '连接中断' : '正在匹配对手', cut ? '正在尝试重新连接服务器' : v.state === 'line' ? '正在询问服务器' : this.clock < this.news ? `${v.name} 已离开，继续匹配` : crowd(v), true);
   }
 }
 
@@ -37,7 +37,7 @@ export class Quest {
 export class Rest {
   readonly el: HTMLElement; private line = h('i'); private left = new Txt(); private all = 0; private on: Flag;
   constructor() { const b = h('b'); b.append(this.left.node); this.el = h('div', 'rest', h('span', '', this.line), b); this.on = new Flag(this.el, 'on'); }
-  set(left: number) { this.on.set(left > 0); if (left <= 0) { this.all = 0; return; } this.all = Math.max(this.all, Math.ceil(left)); this.left.set(`${Math.ceil(left)} s`); this.line.style.transform = `scaleX(${(left / this.all).toFixed(4)})`; }
+  set(left: number) { this.on.set(left > 0); if (left <= 0) { this.all = 0; return; } this.all = Math.max(this.all, Math.ceil(left)); this.left.set(`${Math.ceil(left)} 秒`); this.line.style.transform = `scaleX(${(left / this.all).toFixed(4)})`; }
 }
 
 /** Number discs at the end of a road sign: who drives. */
@@ -48,15 +48,15 @@ export interface SearchDesk { seek: Seeker; /** name of the driver */ me: string
 export class SearchPage {
   readonly name = 'search'; readonly el: HTMLElement; private own = new Plate(''); private his = new Plate('mate'); private quest = new Quest(this.his); private list: List; private word = new Txt(); private last = performance.now(); private actions: HTMLElement;
   constructor(private o: SearchDesk, private big = new BigMap(true), private lights = new Lights(big), kept = false) {
-    const say = h('p', 'word'); say.append(this.word.node); this.list = new List([...(o.drive ? [{ label: 'Drive while you wait', run: () => { if (!this.hit) o.drive!(); } }] : []), { label: 'Stop looking', run: () => o.stop() }], 520, 72, it => (it.label === 'Stop looking' ? cap('Esc', 'B') : enter()));
-    this.actions = h('div', 'actions', this.list.el, say); this.el = h('section', 'page load two search' + (kept ? ' kept' : ''), h('header', '', titleSign(), h('p', 'sub', 'Special stage 7, wet tarmac, widened for two cars')), big.el, this.own.el, this.his.el, this.actions);
+    const say = h('p', 'word'); say.append(this.word.node); this.list = new List([...(o.drive ? [{ label: '边驾驶边等待', run: () => { if (!this.hit) o.drive!(); } }] : []), { label: '停止匹配', run: () => o.stop() }], 520, 72, it => (it.label === '停止匹配' ? cap('Esc', 'B') : enter()));
+    this.actions = h('div', 'actions', this.list.el, say); this.el = h('section', 'page load two search' + (kept ? ' kept' : ''), h('header', '', titleSign(), h('p', 'sub', '第 7 特殊赛段 · 湿滑柏油 · 双车加宽')), big.el, this.own.el, this.his.el, this.actions);
     if (o.map) big.setMap(o.map, true); big.own.pace = 1.5; big.own.target = 0; this.live();
   }
   /** Somebody was found: nothing to choose any more. */
   private get hit() { const s = this.o.seek.view.state; return s === 'found' || s === 'go'; }
   live() {
-    const now = performance.now(), dt = Math.min(.1, (now - this.last) / 1000), v = this.o.seek.view, B = this.big, [a, b] = v.side ? ['17', '84'] : ['84', '17']; this.last = now; this.quest.tick(v, dt, b, this.o.contact); this.own.set(a, '', '', this.o.me, (this.hit ? 'You' : 'You drive number ' + a) + (this.o.contact && this.o.contact !== 'auto' ? ', contact ' + this.o.contact : '')); B.own.no.set(a); B.his!.no.set(b); B.met = this.lights.met; this.el.classList.toggle('both', B.met); this.el.classList.toggle('hit', this.hit); B.tick(dt); this.lights.tick(v, dt);
-    this.word.set(this.hit ? '' : v.state === 'line' ? '' : !this.o.drive ? (v.time > LONG ? 'It can take a while until somebody comes.' : '') : v.time > LONG ? 'It can take a while. The search goes on while you drive, and then you are asked.' : 'The search goes on while you drive.');
+    const now = performance.now(), dt = Math.min(.1, (now - this.last) / 1000), v = this.o.seek.view, B = this.big, [a, b] = v.side ? ['17', '84'] : ['84', '17']; this.last = now; this.quest.tick(v, dt, b, this.o.contact); this.own.set(a, '', '', this.o.me, (this.hit ? '你' : '你的车号 ' + a) + (this.o.contact && this.o.contact !== 'auto' ? '，碰撞' + (this.o.contact === 'on' ? '开启' : '关闭') : '')); B.own.no.set(a); B.his!.no.set(b); B.met = this.lights.met; this.el.classList.toggle('both', B.met); this.el.classList.toggle('hit', this.hit); B.tick(dt); this.lights.tick(v, dt);
+    this.word.set(this.hit ? '' : v.state === 'line' ? '' : !this.o.drive ? (v.time > LONG ? '匹配可能需要一些时间，请耐心等待。' : '') : v.time > LONG ? '匹配可能需要一些时间。驾驶时会继续匹配，找到对手后会询问你。' : '驾驶时会继续匹配对手。');
   }
   open() { this.list.select(this.list.index); }
   nav(n: Nav): boolean { if (n === 'back') { this.o.stop(); return true; } return !this.hit && this.list.nav(n); }

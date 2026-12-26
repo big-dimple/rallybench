@@ -5,18 +5,18 @@ export class Unsupported extends Error {}
 export interface Gpu { device: GPUDevice; queue: GPUQueue; adapter: GPUAdapter; bc: boolean; timestamps: boolean; canvasFormat: GPUTextureFormat; name: string }
 
 export async function initGpu(onLost: (reason: string) => void): Promise<Gpu> {
-  if (!('gpu' in navigator)) throw new Unsupported('This browser has no WebGPU.');
+  if (!('gpu' in navigator)) throw new Unsupported('当前浏览器不支持 WebGPU。');
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }) ?? await navigator.gpu.requestAdapter();
-  if (!adapter) throw new Unsupported('No graphics adapter that works with WebGPU was found.');
+  if (!adapter) throw new Unsupported('没有找到支持 WebGPU 的显卡。');
   const need: GPUFeatureName[] = ['indirect-first-instance'], want: GPUFeatureName[] = ['texture-compression-bc', 'timestamp-query', 'float32-filterable', 'shader-f16', 'rg11b10ufloat-renderable', 'subgroups' as GPUFeatureName];
-  for (const f of need) if (!adapter.features.has(f)) throw new Unsupported(`The graphics driver lacks "${f}".`);
+  for (const f of need) if (!adapter.features.has(f)) throw new Unsupported(`显卡驱动缺少「${f}」功能。`);
   const l = adapter.limits, up = (v: number, max: number) => Math.min(v, max);
   const requiredLimits: Record<string, number> = {
     maxTextureDimension2D: up(l.maxTextureDimension2D, 16384), maxBufferSize: up(l.maxBufferSize, 1 << 30), maxStorageBufferBindingSize: up(l.maxStorageBufferBindingSize, 1 << 30), maxStorageBuffersPerShaderStage: up(l.maxStorageBuffersPerShaderStage, 10),
     maxSampledTexturesPerShaderStage: up(l.maxSampledTexturesPerShaderStage, 48), maxColorAttachmentBytesPerSample: up(l.maxColorAttachmentBytesPerSample, 64), maxBindingsPerBindGroup: up(l.maxBindingsPerBindGroup, 1000),
     maxComputeWorkgroupStorageSize: up(l.maxComputeWorkgroupStorageSize, 32768), maxComputeInvocationsPerWorkgroup: up(l.maxComputeInvocationsPerWorkgroup, 512), maxInterStageShaderVariables: up(l.maxInterStageShaderVariables, 28),
   };
-  if (l.maxSampledTexturesPerShaderStage < 32) throw new Unsupported('The graphics driver allows too few textures per shader.');
+  if (l.maxSampledTexturesPerShaderStage < 32) throw new Unsupported(`游戏至少需要 32 个贴图槽，当前浏览器只提供 ${l.maxSampledTexturesPerShaderStage} 个。请用新版 Chrome 重试。`);
   const features = [...need, ...want.filter(f => adapter.features.has(f))];
   const device = await adapter.requestDevice({ requiredFeatures: features, requiredLimits });
   device.lost.then(i => { if (i.reason !== 'destroyed') onLost(i.message); });

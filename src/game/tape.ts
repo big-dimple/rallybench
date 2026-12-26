@@ -33,7 +33,18 @@ export class Ghost {
   readonly data: Float32Array;
   constructor(data: Float32Array) { this.data = data; }
   get seconds() { return (this.data.length / N - 1) / HZ; }
-  static from(tape: Tape, t0: number, t1: number): Ghost { const n = Math.floor((t1 - t0) * HZ) + 2, d = new Float32Array(n * N), c = newCarState(); for (let i = 0; i < n; i++) { tape.at(t0 + i / HZ, c); d.set([c.x, c.y, c.z, c.yaw, c.pitch, c.roll, c.s, c.d, c.wheels[0].steer], i * N); } return new Ghost(d); }
+  /** Sample in race time so a quicker ghost never has to wait for the player's turnaround. */
+  static from(tape: Tape, t0: number, t1: number, turns: readonly number[] = [], wait = 0): Ghost {
+    const n = Math.max(2, Math.floor((t1 - t0 - turns.length * wait) * HZ) + 2);
+    const d = new Float32Array(n * N), c = newCarState();
+    for (let i = 0; i < n; i++) {
+      let at = t0 + i / HZ;
+      for (const start of turns) if (at >= start) at += wait;
+      tape.at(at, c);
+      d.set([c.x, c.y, c.z, c.yaw, c.pitch, c.roll, c.s, c.d, c.wheels[0].steer], i * N);
+    }
+    return new Ghost(d);
+  }
   /** Fills a car state for the time t since the start. */
   at(t: number, o: CarState) {
     const D = this.data, m = D.length / N, f = Math.min(Math.max(t * HZ, 0), m - 1.0001), i = Math.floor(f) * N, k = f - Math.floor(f), g = (q: number) => D[i + q] + (D[i + N + q] - D[i + q]) * k; o.t = t; o.x = g(0); o.y = g(1); o.z = g(2); between({ yaw: D[i + 3], pitch: D[i + 4], roll: D[i + 5] }, { yaw: D[i + N + 3], pitch: D[i + N + 4], roll: D[i + N + 5] }, k, o); o.s = g(6); o.d = g(7);
@@ -44,9 +55,9 @@ export class Ghost {
 }
 
 const store = () => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
-export function loadBest(): Best | null {
-  try { const o = JSON.parse(store()?.getItem(KEY) ?? 'null'); if (!o || !(o.time > 0) || !Array.isArray(o.splits)) return null; let ghost: Ghost | null = null; if (o.ghost) { const b = atob(o.ghost), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); if (u.length % (4 * N) === 0 && u.length > 8 * N) ghost = new Ghost(new Float32Array(u.buffer)); } return { time: o.time, splits: o.splits, ghost }; } catch { return null; }
+export function loadBest(tour = false): Best | null {
+  try { const o = JSON.parse(store()?.getItem(tour ? KEY + '.tour' : KEY) ?? 'null'); if (!o || !(o.time > 0) || !Array.isArray(o.splits)) return null; let ghost: Ghost | null = null; if (o.ghost) { const b = atob(o.ghost), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); if (u.length % (4 * N) === 0 && u.length > 8 * N) ghost = new Ghost(new Float32Array(u.buffer)); } return { time: o.time, splits: o.splits, ghost }; } catch { return null; }
 }
-export function saveBest(b: Best) {
-  try { let g = ''; if (b.ghost) { const u = new Uint8Array(b.ghost.data.buffer, b.ghost.data.byteOffset, b.ghost.data.byteLength); for (let i = 0; i < u.length; i += 4096) g += String.fromCharCode(...u.subarray(i, i + 4096)); } store()?.setItem(KEY, JSON.stringify({ time: b.time, splits: b.splits, ghost: b.ghost ? btoa(g) : '' })); } catch { /* private window or no room left */ }
+export function saveBest(b: Best, tour = false) {
+  try { let g = ''; if (b.ghost) { const u = new Uint8Array(b.ghost.data.buffer, b.ghost.data.byteOffset, b.ghost.data.byteLength); for (let i = 0; i < u.length; i += 4096) g += String.fromCharCode(...u.subarray(i, i + 4096)); } store()?.setItem(tour ? KEY + '.tour' : KEY, JSON.stringify({ time: b.time, splits: b.splits, ghost: b.ghost ? btoa(g) : '' })); } catch { /* private window or no room left */ }
 }

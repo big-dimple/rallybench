@@ -132,11 +132,17 @@ def line(p, L):
     return d, s, side
 
 
+def text_font(size):
+    for path in ("C:/Windows/Fonts/msyh.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/System/Library/Fonts/PingFang.ttc"):
+        if os.path.exists(path): return ImageFont.truetype(path, size)
+    return ImageFont.load_default(size)
+
+
 def letters(text, w, h, ppm=9000):
     """Lines of text that fill a plate of w x h metres, as a picture 0..1."""
     im = Image.new("L", (int(w * ppm), int(h * ppm)), 0); d = ImageDraw.Draw(im); L = text.split("|"); a = im.height / (len(L) + .35)
     for i, x in enumerate(L):
-        f = ImageFont.load_default(a * .92); b = d.textbbox((0, 0), x, font=f); k = min(1, im.width * .90 / (b[2] - b[0])); f = ImageFont.load_default(a * .92 * k); b = d.textbbox((0, 0), x, font=f); d.text(((im.width - b[2] - b[0]) / 2, a * (i + .68) - (b[3] + b[1]) / 2), x, 255, font=f, stroke_width=round(a * .012))
+        f = text_font(a * .92); b = d.textbbox((0, 0), x, font=f); k = min(1, im.width * .90 / (b[2] - b[0])); f = text_font(a * .92 * k); b = d.textbbox((0, 0), x, font=f); d.text(((im.width - b[2] - b[0]) / 2, a * (i + .68) - (b[3] + b[1]) / 2), x, 255, font=f, stroke_width=round(a * .012))
     return nd.gaussian_filter(np.asarray(im, f4) / 255, .8)
 
 

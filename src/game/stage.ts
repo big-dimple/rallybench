@@ -5,6 +5,24 @@ import { curve } from './mat.ts';
 
 /** Place of the car (its middle) at the start and where the clock stops. Behind the finish 104 m are left to brake. */
 export const START = 10, FINISH = 1500;
+export const LEG = FINISH - START;
+export const LEGS = ['进林赴宴', '折返接人', '直奔饭桌'] as const;
+export const TOUR = LEG * LEGS.length;
+
+/** The return trip follows the same wet road after the rain eases. */
+export function legWeather(s: number, leg: number, out: Weather) {
+  weatherAt(s, out);
+  if (leg === 1) {
+    out.rain *= .3;
+    out.fog *= .82;
+  } else if (leg === 2) {
+    out.rain = 0;
+    out.fog *= .65;
+    out.sky *= 1.12;
+    // Keep the sun hidden where the baked lighting changes direction.
+    out.sun = Math.max(.36 * Math.min(1, Math.abs(s - 850) / 100), out.sun);
+  }
+}
 /** Split times are taken at these fractions of the whole stage (s = 401, 802, 1203). */
 export const SPLITS = [.25, .5, .75];
 
@@ -30,20 +48,31 @@ const GRADES = [[52, 1], [70, 2], [92, 3], [135, 4], [205, 5]] as const;
 const gradeOf = (r: number) => { for (const [a, g] of GRADES) if (r < a) return g; return 6; };
 
 /** Reads the road like a co-driver: every stretch with a clear bend becomes a corner, graded by its tightest radius. */
-export function paceNotes(track: Track): Note[] {
-  const P = centrePoint(), ds = 1, n = Math.floor(track.length / ds), k = new Float64Array(n), z = new Float64Array(n), out: Note[] = []; for (let i = 0; i < n; i++) { track.sample(i * ds, P); k[i] = P.curvature; z[i] = track.profile(i * ds); }
+export function paceNotes(track: Track, reverse = false): Note[] {
+  const at = (s: number) => reverse ? track.length - s : s;
+  // Detect bends once in road order. Scanning backwards would give shallow curves
+  // different boundaries because entering and leaving a bend use different thresholds.
+  const P = centrePoint(), ds = 1, n = Math.floor(track.length / ds), k = new Float64Array(n), out: Note[] = [];
+  for (let i = 0; i < n; i++) k[i] = track.sample(i * ds, P).curvature;
   for (let i = 0; i < n;) {
-    const limit = 1 / 420; if (Math.abs(k[i]) < limit) { i++; continue; } const side = Math.sign(k[i]); let j = i, turn = 0, top = 0; while (j < n && k[j] * side > limit * .7) { turn += Math.abs(k[j]) * ds; top = Math.max(top, Math.abs(k[j])); j++; }
+    const limit = 1 / 420; if (Math.abs(k[i]) < limit) { i++; continue; } const bend = Math.sign(k[i]); let j = i, turn = 0, top = 0; while (j < n && k[j] * bend > limit * .7) { turn += Math.abs(k[j]) * ds; top = Math.max(top, Math.abs(k[j])); j++; }
     if (turn > .10) {
       // begin and end where a third of the tightest curvature is reached
       let a = i, b = j - 1; while (a < b && Math.abs(k[a]) < top / 3) a++; while (b > a && Math.abs(k[b]) < top / 3) b--; const R = 1 / top, grade = gradeOf(R), mean = (p: number, q: number) => { let m = 0, c = 0; for (let e = p; e < q; e++) { m += Math.abs(k[e]); c++; } return m / Math.max(c, 1); };
-      let text = grade === 1 ? `hairpin ${side < 0 ? 'left' : 'right'}` : `${grade} ${side < 0 ? 'left' : 'right'}`; if (b - a > 82) text += ' long'; if (mean(a + (b - a) * .6 | 0, b) > 1.25 * mean(a, a + (b - a) * .4 | 0)) text += ' tightens'; else if (mean(a + (b - a) * .6 | 0, b) < .72 * mean(a, a + (b - a) * .4 | 0)) text += ' opens';
-      out.push({ s0: a * ds, s1: b * ds, grade, side, radius: R, text });
+      const side = reverse ? -bend : bend;
+      const first = mean(a, a + (b - a) * .4 | 0), last = mean(a + (b - a) * .6 | 0, b);
+      const entry = reverse ? last : first, exit = reverse ? first : last;
+      const direction = side < 0 ? '左' : '右';
+      let text = grade === 1 ? '发卡' + direction : direction + grade;
+      if (b - a > 82) text += ' 长弯';
+      if (exit > 1.25 * entry) text += ' 收紧';
+      else if (exit < .72 * entry) text += ' 放宽';
+      out.push({ s0: at((reverse ? b : a) * ds), s1: at((reverse ? a : b) * ds), grade, side, radius: R, text });
     } i = j;
   }
   // what else a driver wants to hear
-  const jump = track.meta.jump; if (jump) out.push({ s0: jump - 6, s1: jump + 6, grade: 0, side: 0, radius: 0, text: 'jump, stay straight' });
-  const over = (s0: number, s1: number) => { let m = 0; for (let s = s0 - 12; s < Math.min(s1, s0 + 25); s += 2) m = Math.max(m, 2 * track.profile(s) - track.profile(s - 14) - track.profile(s + 14)); return m; };
-  out.sort((a, b) => a.s0 - b.s0); for (let i = 0; i < out.length; i++) { const c = out[i]; if (!c.grade) continue; if (over(c.s0, c.s1) > .75) c.text += ' over crest'; const q = out[i + 1]; if (q && q.grade && q.s0 - c.s1 < 32) c.text += ` into ${q.grade === 1 ? 'hairpin' : q.grade} ${q.side < 0 ? 'left' : 'right'}`; }
+  const jump = at(track.meta.jump); if (track.meta.jump) out.push({ s0: jump - 6, s1: jump + 6, grade: 0, side: 0, radius: 0, text: '飞跳，稳住方向' });
+  const over = (s0: number, s1: number) => { let m = 0; for (let s = s0 - 12; s < Math.min(s1, s0 + 25); s += 2) m = Math.max(m, 2 * track.profile(at(s)) - track.profile(at(s - 14)) - track.profile(at(s + 14))); return m; };
+  out.sort((a, b) => a.s0 - b.s0); for (let i = 0; i < out.length; i++) { const c = out[i]; if (!c.grade) continue; if (over(c.s0, c.s1) > .75) c.text += ' 过坡'; const q = out[i + 1]; if (q && q.grade && q.s0 - c.s1 < 32) c.text += ` 接 ${q.grade === 1 ? '发卡' : ''}${q.side < 0 ? '左' : '右'}${q.grade === 1 ? '' : q.grade}`; }
   return out;
 }

@@ -15,6 +15,6 @@ export class StartClock {
   /** seconds left (whole or with fraction), 0 = go; null = hidden */
   set(left: number | null) {
     this.show.set(left !== null); if (left === null) return;
-    const n = Math.max(0, Math.ceil(left - 1e-3)); if (n !== this.last) { this.last = n; this.hand.style.transform = `rotate(${-n * 6}deg)`; this.n.set(n ? String(n) : 'GO'); this.go.set(!n); }
+    const n = Math.max(0, Math.ceil(left - 1e-3)); if (n !== this.last) { this.last = n; this.hand.style.transform = `rotate(${-n * 6}deg)`; this.n.set(n ? String(n) : '冲!'); this.go.set(!n); }
   }
 }

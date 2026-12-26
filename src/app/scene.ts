@@ -17,15 +17,15 @@ import type { Preset } from './pace';
 /** A part of the picture that hooks itself into the renderer: `new C(renderer)`, `await load(loader)`. */
 interface Part { name: string; title: string; load: () => Promise<any>; cls: string; weight: number; /** the test picture is taken with sun */ sun?: boolean }
 const PARTS: Part[] = [
-  { name: 'ground', title: 'Road', load: () => import('../render/ground'), cls: 'Ground', weight: 3 },
-  { name: 'props', title: 'Land', load: () => import('../render/props'), cls: 'Props', weight: 1 },
-  { name: 'sun', title: 'Sun', load: () => import('../render/sun'), cls: 'Sun', weight: 2, sun: true },
-  { name: 'outside', title: 'Car', load: () => import('../render/outside'), cls: 'Outside', weight: 1 },
-  { name: 'bits', title: 'Water and smoke', load: () => import('../render/bits'), cls: 'Bits', weight: 1 },
-  { name: 'probes', title: 'Reflections', load: () => import('../render/probes'), cls: 'Probes', weight: 1 },
-  { name: 'rain', title: 'Rain', load: () => import('../render/windscreen'), cls: 'Windscreen', weight: 1 },
-  { name: 'fx', title: 'Water and smoke', load: () => import('../render/fx'), cls: 'Effects', weight: 1 },
-  { name: 'ghost', title: 'Car', load: () => import('../render/ghost'), cls: 'Ghost', weight: 1 },
+  { name: 'ground', title: '路面', load: () => import('../render/ground'), cls: 'Ground', weight: 3 },
+  { name: 'props', title: '地形', load: () => import('../render/props'), cls: 'Props', weight: 1 },
+  { name: 'sun', title: '阳光', load: () => import('../render/sun'), cls: 'Sun', weight: 2, sun: true },
+  { name: 'outside', title: '面包车', load: () => import('../render/outside'), cls: 'Outside', weight: 1 },
+  { name: 'bits', title: '水雾与烟尘', load: () => import('../render/bits'), cls: 'Bits', weight: 1 },
+  { name: 'probes', title: '环境反射', load: () => import('../render/probes'), cls: 'Probes', weight: 1 },
+  { name: 'rain', title: '雨滴', load: () => import('../render/windscreen'), cls: 'Windscreen', weight: 1 },
+  { name: 'fx', title: '水雾与烟尘', load: () => import('../render/fx'), cls: 'Effects', weight: 1 },
+  { name: 'ghost', title: '面包车', load: () => import('../render/ghost'), cls: 'Ghost', weight: 1 },
 ];
 
 /** Pixels of all pictures of the car, the plants and the light, for the progress. */
@@ -50,7 +50,7 @@ export class Scene {
   // ---------------------------------------------------------------- parts
   async load(loader: Loader, loading: Loading, without: string[]) {
     const R = this.R, d = this.gpu.device, had = (n: string) => R.parts.some(p => p.name === n); if (this.track.runMeta?.shots.hero) this.probe = new FilmMoment(this.track);
-    inTurn(R.textures, d.queue, n => loading.part('Light', n / LIGHT)); await loading.run('Light', 4, () => R.load(loader)); this.canvas.width = 320; this.canvas.height = 180; R.resize({ width: 320, height: 180, scale: 1 }); this.width = this.height = this.wantW = this.wantH = 0; await this.checkCore(without);
+    inTurn(R.textures, d.queue, n => loading.part('光照', n / LIGHT)); await loading.run('光照', 4, () => R.load(loader)); this.canvas.width = 320; this.canvas.height = 180; R.resize({ width: 320, height: 180, scale: 1 }); this.width = this.height = this.wantW = this.wantH = 0; await this.checkCore(without);
     for (const q of PARTS) {
       if (without.includes(q.name) || had(q.name)) continue;
       await loading.run(q.title, q.weight, async () => {

@@ -31,9 +31,9 @@ const padded = (e: Element) => e.closest<HTMLElement>('.ui')?.dataset.input === 
 export const PADS = { talk: 'RS_press', mute: 'D-pad_up', hush: 'D-pad_down' };
 
 // ------------------------------------------------------------------ the switch
-const PLACES: readonly (readonly [Talk, string])[] = [['off', 'Off'], ['on', 'On'], ['hold', 'Hold']];
+const PLACES: readonly (readonly [Talk, string])[] = [['off', '关'], ['on', '开'], ['hold', '按住']];
 /** What is wrong with the own microphone, in the line of an entry. */
-const SHORT: Record<Exclude<Why, ''>, string> = { asking: 'Your browser asks for the microphone', refused: 'Allow the microphone beside the address', system: 'This computer does not let the browser', again: 'Switch it on once more', none: 'No microphone found, you can only listen', busy: 'Another program uses the microphone', unable: 'This browser has no microphone here' };
+const SHORT: Record<Exclude<Why, ''>, string> = { asking: '浏览器正在请求麦克风权限', refused: '请在地址栏旁允许使用麦克风', system: '这台电脑禁止浏览器使用麦克风', again: '请重新开启语音', none: '未找到麦克风，只能收听', busy: '另一个程序正在使用麦克风', unable: '当前浏览器无法使用麦克风' };
 
 /** The entry of a list with the switch at its end: Off, On, Hold T. */
 export class VoiceEntry {
@@ -41,25 +41,25 @@ export class VoiceEntry {
   constructor(private desk: VoiceDesk, private picked: (t: Talk) => void = () => {}) { this.way = new Switch(PLACES, t => this.pick(t)); this.el = this.way.el; this.el.lastElementChild!.replaceChildren(this.hold.node); this.live(); }
   private pick(t: Talk) { this.desk.pick(t); this.picked(t); this.live(); }
   /** note: with a line that says what the place means, for the page where a race is chosen */
-  item(note = false): Item { const v = this.desk.view, turn = (d: number, round = false) => this.pick(Switch.turned(PLACES, v.talk, d, round)); return { id: 'voice', label: 'Voice chat', ...(note ? { note: this.note } : {}), run: () => turn(1, true), turn: d => turn(d) }; }
-  private get note() { const v = this.desk.view; return v.why ? SHORT[v.why] : v.talk === 'on' ? 'Your friend hears you all the time' : v.talk === 'hold' ? `Your friend hears you while you hold ${v.key}` : 'Talk to each other while you race'; }
+  item(note = false): Item { const v = this.desk.view, turn = (d: number, round = false) => this.pick(Switch.turned(PLACES, v.talk, d, round)); return { id: 'voice', label: '语音聊天', ...(note ? { note: this.note } : {}), run: () => turn(1, true), turn: d => turn(d) }; }
+  private get note() { const v = this.desk.view; return v.why ? SHORT[v.why] : v.talk === 'on' ? '对方可以一直听到你说话' : v.talk === 'hold' ? `按住 ${v.key} 时对方可以听到你说话` : '比赛时与对方语音交流'; }
   /** Once per picture. */
-  live() { const v = this.desk.view; this.way.set(v.talk); this.hold.set('Hold ' + (padded(this.el) ? 'RS' : v.key)); }
+  live() { const v = this.desk.view; this.way.set(v.talk); this.hold.set('按住 ' + (padded(this.el) ? 'RS' : v.key)); }
 }
 
 // ------------------------------------------------------------------ the field on the paper
 type Words = [big: string, who: string, line: string];
 /** How things stand, in a headline and two short lines; '' = there is nothing to say. On the sheet after the race there is no place for the last line, so the first two have to say what is to be done. */
 function words(v: VoiceView, name: string, pad: boolean): Words {
-  const talk = pad ? 'Press the right stick' : `Hold ${v.key}`, mute = pad ? 'D-pad up' : 'M', hush = pad ? 'D-pad down' : 'N', lacks = v.why === 'none' ? 'No microphone was found' : v.why === 'busy' ? 'Another program uses the microphone' : '';
-  if (v.why === 'asking') return ['Allow the microphone', 'Your browser is asking for it', 'It opens only when both want to talk'];
-  if (v.why === 'refused') return ['Microphone not allowed', 'Allow it beside the address of the page', 'and switch voice chat on again']; if (v.why === 'system') return ['Microphone not allowed', 'The computer keeps it from the browser', 'Look at its privacy settings']; if (v.why === 'unable') return ['No voice chat here', 'This browser has no microphone for a page', ''];
-  if (v.talk === 'off') return v.why === 'again' ? ['Voice chat was on', 'Switch it on once more', 'The page was loaded again'] : v.his !== 'off' ? ['Talk to each other?', `${name} has it on. Switch it on, too`, 'Your microphone opens only then'] : ['', '', ''];
-  if (!v.there) return ['Voice chat is on', 'It begins when both have it on', lacks || 'Until then your microphone is closed']; if (v.his === 'off') return ['Voice chat is on', `${name} has it switched off`, lacks || 'Your microphone is still closed'];
-  if (v.way === 'server') return ['No direct connection', 'Voice chat needs one, the race does not', 'Your microphone is closed']; if (v.way === 'same') return ['No voice chat', 'Both pages are open in the same browser', 'Your microphone is closed'];
-  if (lacks) return ['You can only listen', lacks, v.why === 'none' ? 'Plug one in and switch it on again' : 'Close it there and switch it on again']; if (!v.live) return ['Voice chat is on', 'Connecting you with each other', 'Your microphone is still closed'];
-  const open = v.talk === 'hold' ? `${talk} to talk` : `Your microphone is open, ${mute} mutes it`, silent = v.hush ? `You have muted ${name}, ${hush} to listen` : v.his === 'mute' ? `${name} is muted right now` : v.his === 'dumb' ? `${name} has no microphone` : '', safe = 'Only you two hear it, nothing is recorded';
-  return v.mute ? ['You are muted', pad ? 'D-pad up to talk again' : 'Press M to talk again', silent || safe] : silent ? ['You can be heard', silent, open] : ['You hear each other', open, safe];
+  const talk = pad ? '按右摇杆' : `按住 ${v.key}`, mute = pad ? '十字键上' : 'M', hush = pad ? '十字键下' : 'N', lacks = v.why === 'none' ? '未找到麦克风' : v.why === 'busy' ? '另一个程序正在使用麦克风' : '';
+  if (v.why === 'asking') return ['允许使用麦克风', '浏览器正在请求权限', '双方都想通话时才会开启'];
+  if (v.why === 'refused') return ['麦克风未获授权', '请在页面地址栏旁允许使用', '然后重新开启语音聊天']; if (v.why === 'system') return ['麦克风未获授权', '电脑禁止浏览器使用麦克风', '请检查系统隐私设置']; if (v.why === 'unable') return ['这里无法语音聊天', '当前浏览器无法使用页面麦克风', ''];
+  if (v.talk === 'off') return v.why === 'again' ? ['语音聊天曾开启', '请重新开启一次', '页面已重新加载'] : v.his !== 'off' ? ['要语音交流吗？', `${name} 已开启，你也开启吧`, '只有双方都开启才会打开麦克风'] : ['', '', ''];
+  if (!v.there) return ['语音聊天已开启', '双方都开启后即可通话', lacks || '在此之前麦克风保持关闭']; if (v.his === 'off') return ['语音聊天已开启', `${name} 已关闭语音`, lacks || '你的麦克风仍保持关闭'];
+  if (v.way === 'server') return ['没有直连通道', '语音聊天需要直连，比赛不受影响', '你的麦克风保持关闭']; if (v.way === 'same') return ['无法语音聊天', '两个页面在同一浏览器中打开', '你的麦克风保持关闭'];
+  if (lacks) return ['只能收听', lacks, v.why === 'none' ? '接入麦克风后重新开启' : '关闭占用程序后重新开启']; if (!v.live) return ['语音聊天已开启', '正在建立双方连接', '你的麦克风仍保持关闭'];
+  const open = v.talk === 'hold' ? `${talk}即可说话` : `麦克风已开启，按 ${mute} 静音`, silent = v.hush ? `你已将 ${name} 静音，按 ${hush} 恢复收听` : v.his === 'mute' ? `${name} 当前已静音` : v.his === 'dumb' ? `${name} 没有麦克风` : '', safe = '只有你们双方能听到，不会录音';
+  return v.mute ? ['你已静音', pad ? '按十字键上恢复发言' : '按 M 恢复发言', silent || safe] : silent ? ['对方可以听到你', silent, open] : ['你们可以互相听见', open, safe];
 }
 
 /** On the start list and on the sheet after the race, below the contact. */
@@ -89,13 +89,13 @@ export class VoiceSign {
     const what = v.live && first ? 'keys' : t < this.until ? this.news : '', k = what && [what, name, v.talk, v.key, v.why, v.mute, v.hush].join(); if (k === this.told) return; this.told = k; this.row.replaceChildren(...(what ? this.words(what, v, name) : []));
   }
   private words(what: string, v: VoiceView, name: string): Node[] {
-    const mute = (t: string) => hint('M', t, PADS.mute), hush = (t: string) => hint('N', t, PADS.hush); return ({ keys: [...(v.why ? [] : [v.mute ? mute('you are muted') : v.talk === 'hold' ? hint(v.key, 'hold to talk', PADS.talk) : mute('mute yourself')]), hush(v.hush ? `${name} is muted` : `mute ${name}`)], mute: [mute('you are muted')], open: [mute('you can be heard again')], hush: [hush(`${name} is muted`)], hear: [hush(`you hear ${name} again`)], left: [h('span', '', `${name} has switched voice chat off`)], lost: [h('span', '', 'The voices are cut off')] } as Record<string, Node[]>)[what];
+    const mute = (t: string) => hint('M', t, PADS.mute), hush = (t: string) => hint('N', t, PADS.hush); return ({ keys: [...(v.why ? [] : [v.mute ? mute('你已静音') : v.talk === 'hold' ? hint(v.key, '按住发言', PADS.talk) : mute('将自己静音')]), hush(v.hush ? `${name} 已被你静音` : `将 ${name} 静音`)], mute: [mute('你已静音')], open: [mute('对方又能听到你了')], hush: [hush(`${name} 已被你静音`)], hear: [hush(`恢复收听 ${name}`)], left: [h('span', '', `${name} 已关闭语音聊天`)], lost: [h('span', '', '语音连接已中断')] } as Record<string, Node[]>)[what];
   }
 }
 
 // ------------------------------------------------------------------ what belongs to no page: the corner, keys and buttons
 /** Rows for the page of the controls: what, key, button. */
-export const voiceKeys = (v: VoiceView): [what: string, keys: string, pad: string][] => [['Hold to talk', v.key, PADS.talk], ['Mute yourself', 'M', PADS.mute], ['Mute the other one', 'N', PADS.hush]];
+export const voiceKeys = (v: VoiceView): [what: string, keys: string, pad: string][] => [['按住发言', v.key, PADS.talk], ['将自己静音', 'M', PADS.mute], ['将对方静音', 'N', PADS.hush]];
 
 /** While the page of a race is open: M and N, the key for talking, the same on a gamepad or a wheel, and the sign in the upper right corner whenever the microphone is open and no other sign can be seen. */
 export class VoiceWatch {
@@ -124,6 +124,6 @@ export class VoiceWatch {
   private get told() { const p = this.ui.el.dataset.page, e = this.ui.el.querySelector(p === 'drive' || p === 'pause' ? '.hud .talksign.on .mic' : '.page:not(.under) .talk'); return !!e && (e.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) ?? true); }
   private tick = (t: number) => {
     this.raf = requestAnimationFrame(this.tick); const dt = Math.min(.1, Math.max(0, t - this.last) / 1000), v = this.voice.view; this.last = t; this.buttons(); this.voice.update(dt); if (!v.mic) { this.on.set(false); this.look = 0; return; }
-    if (t > this.look) { this.look = t + 150; this.on.set(!this.told); } this.mic.set(v); this.held.set(v.talk === 'hold' && !v.mute); this.text.set(v.mute ? 'You are muted' : v.talk === 'hold' ? (padded(this.corner) ? 'Press the right stick to talk' : `Hold ${v.key} to talk`) : 'Your microphone is open');
+    if (t > this.look) { this.look = t + 150; this.on.set(!this.told); } this.mic.set(v); this.held.set(v.talk === 'hold' && !v.mute); this.text.set(v.mute ? '你已静音' : v.talk === 'hold' ? (padded(this.corner) ? '按右摇杆发言' : `按住 ${v.key} 发言`) : '麦克风已开启');
   };
 }

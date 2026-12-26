@@ -13,7 +13,7 @@
   --tape: repeating-linear-gradient(118deg, var(--red) 0 .34rem, #ebe8e0 .34rem .68rem);
   position: fixed; inset: 0; z-index: 10; overflow: hidden; contain: strict; pointer-events: none;
   user-select: none; -webkit-user-select: none; cursor: default; color: var(--bone);
-  font: 500 .26rem/1.3 Trollvei, 'DIN Alternate', Bahnschrift, 'Roboto Condensed', 'Helvetica Neue', Arial, sans-serif;
+  font: 500 .26rem/1.3 Trollvei, 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', 'Noto Sans SC', 'DIN Alternate', Bahnschrift, 'Roboto Condensed', 'Helvetica Neue', Arial, sans-serif;
   -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: none; -webkit-tap-highlight-color: transparent;
 }
 .ui *, .ui *::before, .ui *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -29,7 +29,7 @@
 .sign .rim { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
 .titlesign { position: relative; width: 5.92rem; height: 1.08rem; color: var(--ink); font-size: .74rem; font-weight: 700; line-height: 1.08rem; }
 .titlesign > * { position: absolute; top: 0; }
-.titlesign .place { left: .3rem; }
+.titlesign .place { left: .3rem; font-size: .6rem; white-space: nowrap; }
 .titlesign .km { right: .6rem; }
 
 /* ---------------------------------------------------------------- key caps and gamepad buttons */
@@ -38,7 +38,7 @@
 .keys, .pads { display: inline-flex; gap: .05rem; align-items: center; }
 .keys .or { padding: 0 .08rem; font-size: .18rem; color: var(--dim); }
 .pads i { white-space: nowrap; }
-.ui kbd, .pads i { min-width: .34rem; height: .34rem; padding: 0 .09rem; display: inline-flex; align-items: center; justify-content: center; font: 500 .18rem/1 Trollvei, sans-serif; color: var(--bone); border: var(--hair) solid var(--dim); border-radius: .05rem; }
+.ui kbd, .pads i { min-width: .34rem; height: .34rem; padding: 0 .09rem; display: inline-flex; align-items: center; justify-content: center; font: 500 .18rem/1 Trollvei, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif; color: var(--bone); border: var(--hair) solid var(--dim); border-radius: .05rem; }
 .ui kbd { border-bottom-width: max(2px, .035rem); }
 .ui kbd svg { width: .2rem; height: .2rem; fill: none; stroke: currentColor; stroke-width: 1.7; }
 .pads i { border-radius: .1rem; }
@@ -323,7 +323,7 @@
 .card { position: absolute; right: .52rem; top: 50%; width: 8rem; transform: translateY(-50%) rotate(-1.3deg); }
 .fresh .card { animation: card .5s .35s cubic-bezier(.2, .9, .3, 1) both; }
 @keyframes card { from { transform: translateY(0) rotate(3deg); opacity: 0; } }
-.card .rows { display: grid; grid-template-columns: 1fr 3.1rem 1.5rem; }
+.card .rows { display: grid; grid-template-columns: 1fr 3rem 1.5rem; }
 .card .rows > span { display: flex; align-items: center; height: .74rem; border-bottom: var(--hair) solid var(--line); }
 .card .rows > .th { height: .46rem; padding-top: .06rem; }
 .card .name { font-size: .3rem; font-weight: 700; }
@@ -333,7 +333,8 @@
 .pt { width: .2rem; text-align: center; font-size: .38rem; font-weight: 700; }
 .card .diff, .card .time > .inked { font-size: .32rem; }
 .card .rows > .total { height: 1.06rem; border-bottom: .04rem solid; }
-.card .name.total { font-size: .42rem; }
+.card .name.total { font-size: .36rem; flex-direction: column; align-items: flex-start; justify-content: center; line-height: 1.15; }
+.card .name.total small { margin-left: 0; white-space: nowrap; }
 .total .fig { width: .48rem; height: .7rem; font-size: .6rem; }
 .total .pt { width: .21rem; font-size: .48rem; }
 .card .diff.total { font-size: .42rem; }
@@ -557,7 +558,7 @@
 .rival .say { width: 100%; font-weight: 500; line-height: .32rem; color: var(--dim); }
 .ui[data-phase=finish] .rival { display: none; }
 
-.cluster { right: .62rem; bottom: .46rem; width: 3.86rem; display: flex; flex-wrap: wrap; justify-content: space-between; }
+.cluster { right: .62rem; bottom: .46rem; width: 4.04rem; display: flex; flex-wrap: wrap; justify-content: space-between; }
 .rev { width: 100%; display: flex; gap: .04rem; margin-bottom: .1rem; }
 .rev i { flex: 1; height: .14rem; background: rgba(239, 234, 221, .22); }
 .rev i:nth-child(11) { margin-left: .07rem; }
@@ -568,7 +569,7 @@
 .gear, .v { height: .98rem; font-size: .98rem; line-height: 1; }
 .gear.now { color: var(--sign); }
 .v { display: flex; }
-.unit { width: .72rem; margin: .62rem 0 0 .1rem; font-size: .25rem; font-weight: 500; line-height: 1; }
+.unit { width: .90rem; white-space: nowrap; margin: .62rem 0 0 .1rem; font-size: .25rem; font-weight: 500; line-height: 1; }
 
 .note { left: 50%; top: .34rem; transform: translateX(-50%); display: grid; grid-template-columns: auto auto 1fr; align-items: center; white-space: nowrap; opacity: 0; transition: opacity .15s; }
 .note.on { opacity: 1; }
@@ -608,6 +609,8 @@
 
 .clock { left: 50%; top: .32rem; width: 3.1rem; margin-left: -1.55rem; text-shadow: none; opacity: 0; transition: opacity .25s; }
 .clock.on { opacity: 1; }
+.clock .handoff { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: .14rem; padding: .08rem .22rem; font-size: .29rem; font-weight: 700; color: var(--ink); background: var(--sign); white-space: nowrap; }
+.clock .handoff:empty { display: none; }
 .clock .face { fill: var(--ink); }
 .clock path { stroke: var(--bone); stroke-width: 1.5; }
 .clock .big { stroke-width: 3; }
@@ -687,13 +690,13 @@
 .short .duel { zoom: .8; }
 .short[data-page=finish] .made { right: 7.85rem; }
 .ui.short[data-page=finish]:has(.duel) .made { right: 8.35rem; }
-/* .slim: less than 19.2rem wide, the name of the author has less space beside the table */
+/* .slim: less than 19.2rem wide, the table has less space */
 .slim[data-page=besttimes] .made { right: .45rem; font-size: .36rem; }
 .slim .load > .hints { top: 1.82rem; }
 .slim:not(.short, .narrow) .load > .quit { top: 2.36rem; }
 .low.slim:not(.short, .narrow) .bigmap { top: 5.5rem; transform: translate(-50%, -50%) scale(.92); }
 .slim .finish > .hints { display: none; }
-/* the numbers of the search stand beside the name of the author */
+/* the numbers of the search stand beside the table */
 .slim .load .mate { left: 5.9rem; }
 .slim.short .load .mate { left: 5.2rem; }
 .slim.short:is([data-page=search], [data-phase=load]) .made { right: .45rem; font-size: .36rem; }
@@ -814,3 +817,15 @@
 .ui .wheel-setup button { font-size: .23rem; background: var(--ink); padding: .12rem .2rem; border-radius: .04rem; }
 .ui .wheel-setup button:hover, .ui .wheel-setup .wheel-next { background: var(--sign); color: var(--ink); }
 .wheel-setup :disabled { opacity: .55; }
+
+/* The itinerary and nickname stay readable over the trees and beside the car. */
+.ui .menu > header h1 { font-size: .76rem; line-height: 1.18; letter-spacing: .015em; white-space: nowrap; }
+.menu > header .itinerary { color: var(--bone); letter-spacing: .04em; }
+.menu .item:nth-of-type(3) small { max-width: 3.2rem; }
+.ui .entry .quiet { font-size: .26rem; line-height: .48rem; cursor: pointer; }
+.map .route { display: block; margin: .1rem .1rem 0; white-space: nowrap; text-align: right; color: var(--sign); font-size: .24rem; }
+.map .route:empty { display: none; }
+.card .who bdi { max-width: 2.55rem; overflow: hidden; text-overflow: ellipsis; }
+.narrow .menu > header h1 { font-size: .68rem; }
+.short .menu > header { margin-bottom: .2rem; }
+.short :is(.pause, .menu, .finish) > .list { zoom: .92; }

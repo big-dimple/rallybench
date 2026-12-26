@@ -157,7 +157,7 @@ def lock_panel(k):
         prof = bent([(.0, .649), (-.040, .649), (-.047, .641), (-.103, .641), (-.103, .606)], [0, .004, .004, .006, 0], 2); x = np.linspace(-.447, .447, 17); c = k.sweep(np.stack([x, 1.902 - .06 * x * x, 0 * x], 1), prof, fixed=True, closed=False, fi=range(0, 17, 2), toward=(0, 0, 1))
         for q in np.linspace(-.41, .41, 10): k.mark(c, "spot", (q, 1.888, .649), r=.003)
         for q in (-.33, -.2, .2, .33): k.mark(c, "hole", (q, 1.826, .641), r=.013, rim=.003)
-        k.mark(c, "label", (-.055, 1.826, .641), size=(.105, .034), text="KUEHLER|MAX 1.4 BAR", ink=(.02, .02, .02), paper=(.72, .55, .08))
+        k.mark(c, "label", (-.055, 1.826, .641), size=(.105, .034), text="散热器|最高 1.4 巴", ink=(.02, .02, .02), paper=(.72, .55, .08))
         for s, M in SIDES:
             with k.on(at=M):
                 k.box((.505, 1.742, .640), (.556, 1.772, .6435), .001, mat="zinc", far=False)
