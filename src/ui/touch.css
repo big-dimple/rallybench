@@ -22,8 +22,9 @@
   position: absolute; display: flex; gap: clamp(9px,1.6vw,16px); align-items: flex-end; bottom: calc(var(--sb) + 5px);
 }
 .phone .steer-pair { left: calc(var(--sl) + 6px); }
-.phone .pedal-pair { right: calc(var(--sr) + 6px); }
+.phone .road-touch .pedal-pair { right: calc(var(--sr) + 6px); flex-direction: column; align-items: center; }
 .phone .road-touch .pedal { width: var(--btn); height: var(--btn); border-radius: 50%; }
+.phone .steer-pair .pedal { width: calc(var(--btn) * 1.16); height: calc(var(--btn) * 1.16); }
 .phone .pedal svg { width: 46%; height: 46%; stroke: currentColor; stroke-width: 4.4; fill: none; stroke-linejoin: round; stroke-linecap: round; }
 .phone .road-touch .gas {
   width: calc(var(--btn) * 1.21); height: calc(var(--btn) * 1.21); color: #221b0c; text-shadow: none;
@@ -125,9 +126,9 @@
   .phone .hud .cluster { bottom: calc((var(--grip-gap) + var(--sb)) / 2 - 5px); }
   .phone .hud .clock.stop { bottom: calc((var(--grip-gap) + var(--sb) - 49px) / 2); }
   .phone .road-touch :is(.steer-pair,.pedal-pair) {
-    bottom: var(--grip-gap); height: calc(var(--btn) * 1.21); align-items: center; gap: 7px;
+    bottom: var(--grip-gap); align-items: center; gap: 7px;
   }
-  .phone .road-touch .steer-pair { left: var(--sl); }
+  .phone .road-touch .steer-pair { left: var(--sl); height: calc(var(--btn) * 1.21); }
   .phone .road-touch .pedal-pair { right: var(--sr); }
   .phone .side.finish { display: flex; flex-direction: column-reverse; justify-content: safe center; gap: 12px; }
   .phone .finish .card { position: relative; inset: auto; flex: none; width: 100%; margin: 0; transform: none; zoom: 1; }
