@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { Game } from '../src/game/game.ts';
 import { START, FINISH, LEG, TOUR, paceNotes } from '../src/game/stage.ts';
 import { Ghost, loadBest, saveBest } from '../src/game/tape.ts';
+import { STOPS, position, supports } from '../src/world/stops.ts';
+import { stops } from '../src/render/stops.ts';
 import { loadTrack } from './physics.lib.ts';
 
 const track = await loadTrack();
@@ -155,11 +157,56 @@ test('a slow or failed seat request never blocks driving or undoes a later camer
   assert.equal(tries,2);
 });
 
-test('the bus stop and the produce stand have solid supports off the race line',()=>{
-  for(const [s,d] of [[10.65,4.15],[1498.3,-4.2]]) {
-    const pos=track.toWorld(s,d), centre=track.toWorld(s,0);
-    const supports=track.solids.filter(q=>q.kind==='fixed' && Math.hypot(q.x-pos.x,q.y-pos.y)<1.46);
-    assert.ok(supports.length>=9);
-    assert.ok(supports.every(q=>Math.hypot(q.x-centre.x,q.y-centre.y)-q.r>2.8));
+test('only the posts and bench are solid, on the banks beyond both ditches', () => {
+  const added = track.solids.slice(-8);
+  assert.deepEqual(STOPS.map(site => supports(site).length), [2, 1, 5]);
+  for (const site of STOPS) {
+    const ground = track.height(site.s, site.d);
+    assert.ok(ground > track.height(site.s, Math.sign(site.d) * 4) + .2);
+    for (const foot of supports(site)) {
+      const { s, d } = position(site, foot.x, foot.y);
+      const p = track.toWorld(s, d), solid = added.shift();
+      assert.equal(solid.kind, 'fixed');
+      assert.ok(Math.abs(d) - foot.r > 4.8);
+      close(solid.x, p.x, .001);
+      close(solid.y, p.y, .001);
+      close(solid.r, foot.r, .001);
+      close(solid.top, ground + foot.top, .001);
+      assert.ok(solid.top > p.z);
+    }
   }
+  assert.equal(added.length, 0);
+});
+
+test('both detail levels keep the signs and bench planted in the packaged terrain', () => {
+  // Append behind existing stage geometry, as the renderer does.
+  const mesh = stops(track, new Uint8Array(60), new Uint8Array(24), new Uint8Array(12));
+  const indices = new Uint32Array(mesh.faces.buffer);
+  const words = new Uint16Array(mesh.vertices.buffer);
+  const places = new Int16Array(mesh.places.buffer);
+  assert.equal(places.length / 4, words.length / 10);
+  assert.deepEqual(mesh.nodes.map(n => n.name), ['inn', 'stop', 'seat']);
+  let first = 3;
+  for (const node of mesh.nodes) {
+    const [near, far] = node.draws;
+    assert.equal(near.lod, 0);
+    assert.deepEqual(far, { ...near, lod: 1 });
+    assert.equal(near.first, first);
+    assert.ok(near.count > 0 && near.count % 3 === 0);
+    first += near.count;
+    let lowest = Infinity, highest = -Infinity;
+    for (const i of new Set(indices.subarray(near.first, first))) {
+      assert.ok(i >= 3 && i < places.length / 4);
+      const s = places[4 * i] / 20, d = places[4 * i + 1] / 200;
+      const h = places[4 * i + 2] / 100;
+      const p = track.toWorld(s, d);
+      [p.x, p.y, p.z + h].forEach((value, k) =>
+        close(node.lo[k] + node.size[k] * words[i * 10 + k] / 65535, value, .04));
+      lowest = Math.min(lowest, h);
+      highest = Math.max(highest, h);
+    }
+    assert.ok(lowest < -.1, node.name + ' must reach below the bank');
+    assert.ok(highest > (node.name === 'seat' ? .38 : 1.8));
+  }
+  assert.equal(first, indices.length);
 });

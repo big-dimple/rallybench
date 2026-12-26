@@ -118,19 +118,6 @@ export class Props implements WorldPart {
   async load(loader: Loader) {
     const d = this.R.gpu.device, U = GPUBufferUsage, T = this.R.textures, image = async (n: string, kind: 'color' | 'data' | 'normal') => T.image(await loader.bytes(`stage/props_${n}.avif`), { kind, label: 'props ' + n }), p = await loader.pack<PropsMeta>('stage/props.pack'), m = this.meta = p.meta;
     const [vb, wh, ib, pc, base, nrm, orm] = await Promise.all([p.bytes('vb'), p.bytes('wh'), p.bytes('ib'), p.get<Float32Array>('pieces'), image('base', 'color'), image('nrm', 'normal'), image('orm', 'data')]); if (RACE_STAGE) wideProps(vb, new Uint32Array(ib.buffer, ib.byteOffset, ib.byteLength / 4), pc, m.nodes);
-    // Open the last span of barrier tape at the farm entrance. The original
-    // posts, flags and all other stretches keep their collision and motion.
-    if (!RACE_STAGE) {
-      const ids = new Uint32Array(ib.buffer,ib.byteOffset,ib.byteLength/4);
-      const places = new Int16Array(wh.buffer,wh.byteOffset,wh.byteLength/2);
-      for (const n of m.nodes) for (const q of n.draws) if (q.kind === 'tape') {
-        for (let j=q.first;j<q.first+q.count;j+=3) {
-          const i=ids[j]*4, k=ids[j+1]*4, l=ids[j+2]*4;
-          if (Math.min(places[i],places[k],places[l]) >= 1494*20 && places[i+1]<0)
-            ids[j+1]=ids[j+2]=ids[j];
-        }
-      }
-    }
     const extra = !RACE_STAGE && Track.last ? stops(Track.last,vb,wh,ib) : null;
     if (extra) { this.stopStart = m.nodes.length; m.nodes.push(...extra.nodes); }
     this.vb = bufferOf(d, extra?.vertices ?? vb, U.VERTEX, 'props vertices');

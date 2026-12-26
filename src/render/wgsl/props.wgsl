@@ -66,7 +66,7 @@ fn props_wave(x: f32, w: f32) -> f32 { let a = x - w * .5; let b = x + w * .5; r
 
 fn props_surface(i: PropsIn) -> Surface {
   // level of detail limited per picture, so that neighbours in the atlas do not bleed into each other
-  let size = vec2f(textureDimensions(propsBase)); var dx = dpdx(i.uv); var dy = dpdy(i.uv); let a = length(dx * size); let b = length(dy * size); let level = log2(max(max(a, b) / min(max(a, b) / max(min(a, b), 1e-4), 8.0), 1e-4)); let k = exp2(min((i.level % 100.) - level, 0)); dx *= k; dy *= k;
+  let size = vec2f(textureDimensions(propsBase)); var dx = dpdx(i.uv); var dy = dpdy(i.uv); let a = length(dx * size); let b = length(dy * size); let level = log2(max(max(a, b) / min(max(a, b) / max(min(a, b), 1e-4), 8.0), 1e-4)); let k = exp2(min(i.level - level, 0)); dx *= k; dy *= k;
   let c = textureSampleGrad(propsBase, propsSampler, i.uv, dx, dy).rgb; let m = textureSampleGrad(propsNormal, propsSampler, i.uv, dx, dy).rg * 2 - 1; let r = textureSampleGrad(propsOrm, propsSampler, i.uv, dx, dy).rgb;
   var s = surface_default(); let N = normalize(i.n); let T = normalize(i.t.xyz - N * dot(i.t.xyz, N)); let B = cross(N, T) * sign(i.t.w); s.geo = N; s.albedo = c; s.normal = normalize(T * m.x + B * m.y + N * sqrt(max(1 - dot(m, m), .04))); s.ao = r.r * i.k.y; s.rough = max(r.g, .12); s.metal = r.b; return s;
 }
@@ -74,23 +74,7 @@ fn props_surface(i: PropsIn) -> Surface {
 fn props_ribbon(i: PropsIn) -> Surface { var s = surface_default(); let x = i.uv.x * 7 + i.uv.y * .63; s.albedo = mix(vec3f(.62, .62, .60), vec3f(.55, .025, .02), props_wave(x, max(fwidth(x), 1e-4))); s.rough = .35; let n = normalize(i.n); s.geo = select(-n, n, dot(n, i.rel) <= 0); s.normal = s.geo; return s; }
 
 fn props_gone(i: PropsIn) -> bool { return (i.k.z > .001 && i.k.z < .999) || i.k.x < props_noise(i.pos.xy); }
-// Hundreds in the atlas LOD code identify the inn and its two paper lamps.
-// Light falls onto the timber and lettering from the actual lamp positions.
-fn props_lit(i: PropsIn, s: Surface) -> vec4f {
-  var c = shade(s, i.rel, ambient_fetch(i.place.xy, i.place.z), sun_visible(i.rel, s.geo, i.pos.xy), vec3f(0));
-  if (i.level > 100.) {
-    let q = vec3f(i.place.x - 1498.3, i.place.y + 4.2, i.place.z - 1.37);
-    let a = q - vec3f(-1.152,-.364,0);
-    let b = q - vec3f(.672,1.004,0);
-    let falloff = 1. / (.28 + dot(a,a)) + 1. / (.28 + dot(b,b));
-    c += s.albedo * vec3f(.012,.0064,.0027) * falloff;
-    if (i.level > 200.) {
-      let rib = .85 + .15*cos(121.*q.z);
-      c += vec3f(.074,.0036,.00035) * rib * (1.-smoothstep(.09,.32,abs(q.z)));
-    }
-  }
-  return vec4f(c, 1);
-}
+fn props_lit(i: PropsIn, s: Surface) -> vec4f { return vec4f(shade(s, i.rel, ambient_fetch(i.place.xy, i.place.z), sun_visible(i.rel, s.geo, i.pos.xy), vec3f(0)), 1); }
 @fragment fn props_fs(i: PropsIn) -> @location(0) vec4f { let s = props_surface(i); if (props_gone(i)) { discard; } return props_lit(i, s); }
 @fragment fn props_tape_fs(i: PropsIn) -> @location(0) vec4f { let s = props_ribbon(i); if (props_gone(i)) { discard; } return props_lit(i, s); }
 

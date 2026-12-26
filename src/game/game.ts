@@ -33,10 +33,10 @@ const COUNT = 5, AGAIN = 3, RESET = 5, CUT = 5;
 const GAIN = 8;
 /** Untimed seconds at a turnaround, recorded on the replay tape. */
 const TURNAROUND = 2;
-const FARM_GATE: Shot = {name:'farm-gate',kind:'line',from:0,to:0,x:-2.45,y:7.45,z:1.5,d2:1.12,lead2:-.58,h2:.42,fov:69,aim:[1.94,.96,1.1]};
+const FARM_GATE: Shot = {name:'farm-gate',kind:'line',from:0,to:0,x:-2.71,y:7.9,z:1.37,d2:.83,lead2:-.77,h2:.18,fov:65,aim:[1.68,1.27,1.05]};
 // A short reverse angle on each landmark, then back to the chosen driving
 // view before the brake releases. This shot never adds time to the run.
-const PICKUP: Shot = { name:'pickup',kind:'line',from:0,to:0,x:-2.48,y:6.8,z:1.54,d2:1.27,lead2:-.84,h2:.29,fov:66,aim:[1.61,.55,1.18] };
+const PICKUP: Shot = { name:'pickup',kind:'line',from:0,to:0,x:-2.82,y:7.24,z:1.29,d2:.94,lead2:-.74,h2:.17,fov:65,aim:[1.78,.68,1.04] };
 /** A car is stuck when it does not get this far away from its place with the throttle open: metres and seconds. The second pair is for one that rocks to and fro beside the road. */
 const MOVED = 2.5, STUCK = 3.5, ROCKED = 8, ROCKING = 6.5;
 /** After so many seconds in the forest nobody finds the road again. */
