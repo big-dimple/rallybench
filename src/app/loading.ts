@@ -1,20 +1,28 @@
 /** One number for everything that happens before the start: bytes that have arrived and work that is done, with the name of what is still missing. */
+import { CAR_NAME } from '../core/vehicleFiles.ts';
 
 /** Name of the part that a file belongs to, for the loading screen. */
-const PARTS: [RegExp, string][] = [[/^stage\/(road|tex|litter)/, '路面'], [/^stage\/(land|props)/, '地形'], [/^stage\/(scatter)|^veg\//, '森林'], [/^stage\/(light|ground)|^sky\//, '光照'], [/^stage\//, '赛道'], [/^(car|mpv)\//, '面包车'], [/^rain\//, '雨滴'], [/^audio\//, '音效'], [/^grade\//, '胶片调色']];
+const PARTS: [RegExp, string][] = [[/^stage\/(road|tex|litter)/, '路面'], [/^stage\/(land|props)/, '地形'], [/^stage\/(scatter)|^veg\//, '森林'], [/^stage\/(light|ground)|^sky\//, '光照'], [/^stage\//, '赛道'], [/^(car|mpv)\//, CAR_NAME], [/^rain\//, '雨滴'], [/^audio\//, '音效'], [/^grade\//, '胶片调色']];
 export const partOf = (file: string) => PARTS.find(p => p[0].test(file))?.[1] ?? '';
 
 interface Job { name: string; weight: number; /** 0 … 1 */ done: number; running: boolean }
 
 /** Everything that has to be done before the start, with the time that it takes in comparison. It is known from the beginning, so that the figure moves evenly and does not stand at 99 % while the longest work is still to come. */
-const PLAN: [string, number][] = [['赛道', .5], ['光照', 5], ['音效', .5], ['路面', 2.5], ['地形', 1.5], ['阳光', 1.5], ['面包车', 1.5], ['环境反射', 1.5], ['雨滴', 1.5], ['水雾与烟尘', 1.5], ['着色器编译', 11]];
+const PLAN: [string, number][] = [['赛道', .5], ['光照', 5], ['音效', .5], ['路面', 2.5], ['地形', 1.5], ['阳光', 1.5], [CAR_NAME, 1.5], ['环境反射', 1.5], ['雨滴', 1.5], ['水雾与烟尘', 1.5], ['着色器编译', 11]];
 
 export class Loading {
   private jobs: Job[] = PLAN.map(([name, weight]) => ({ name, weight, done: 0, running: false })); private bytes = 0; private shown = 0; private file = '';
   /** Milliseconds from the start until each job was finished. */
   readonly times: Record<string, number> = {}; private t0 = performance.now();
+  private readonly show: (progress: number, step: string, detail: string) => void;
+  private readonly note: () => string;
+  private readonly wire: () => boolean;
   /** note = second line for the time of the download, for example "48 of 190 MB"; wire = do the files come over the network, or were they here already? */
-  constructor(private show: (progress: number, step: string, detail: string) => void, private note: () => string = () => '', private wire: () => boolean = () => false) {}
+  constructor(show: Loading['show'], note = () => '', wire = () => false) {
+    this.show = show;
+    this.note = note;
+    this.wire = wire;
+  }
 
   /** Share of the bytes that have arrived, name of the last file (for Loader.onProgress). */
   arrived = (share: number, file: string) => { this.bytes = share; this.file = file; this.tell(); };

@@ -10,6 +10,7 @@ import { WIDE } from '../world/wide';
 import { Tracks } from './outside_tracks';
 import lightCode from './wgsl/outside_light.wgsl?raw';
 import passCode from './wgsl/outside.wgsl?raw';
+import { HUB_Z, TYRE_SCALE } from '../world/mpv';
 import wheelCode from './wgsl/outside_wheels.wgsl?raw';
 import { GROUND_CODE } from './ground';
 
@@ -33,7 +34,7 @@ class Around {
   }
   /** Where the wheels are and how far they turn while the shutter is open; false = they stand still. */
   turn(i: FrameInput): boolean {
-    const s = i.state, w = this.wheels; let any = false; if (!s) return false; for (let k = 0; k < 4; k++) { const q = s.wheels[k], a = k < 2 ? q.steer : 0, turn = q.spinVel * i.shutter; w.set([k & 1 ? .78 : -.78, k < 2 ? 1.23 : -1.23, .325 + Math.min(q.heave, ARCH), turn, Math.cos(a), -Math.sin(a), 0, 0], k * 8); if (Math.abs(turn) > .015) any = true; }
+    const s = i.state, w = this.wheels; let any = false; if (!s) return false; for (let k = 0; k < 4; k++) { const q = s.wheels[k], a = k < 2 ? q.steer : 0, turn = q.spinVel * i.shutter / TYRE_SCALE; w.set([k & 1 ? .78 : -.78, k < 2 ? 1.23 : -1.23, HUB_Z + Math.min(q.heave, ARCH), turn, Math.cos(a), -Math.sin(a), 0, 0], k * 8); if (Math.abs(turn) > .015) any = true; }
     if (any) this.d.queue.writeBuffer(this.wheelBuf, 0, w); return any;
   }
 }

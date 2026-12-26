@@ -1,8 +1,8 @@
 """Use the original finish beneath the translation patches. Keep UI Chinese.
 The source commit is this repository's original art, already available locally.
 Requires Pillow with AVIF support, numpy, opencv-python-headless, and Node 24.
-Override the Windows font default with MPV_FONT (CJK). The race number and
-registration use the original artwork.
+Override the Windows font default with MPV_FONT (CJK). The race number uses the
+original artwork. The registration is typeset locally by the game.
 """
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from io import BytesIO

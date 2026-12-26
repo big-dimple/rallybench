@@ -1,16 +1,25 @@
-/** Share the MPV conversion between the mesh cooker and the wet side windows.
- * Wheel centres, floor, dashboard and the wiper's swept area stay in place. */
+/** One continuous body surface for the exterior, cabin, damaged panels and
+ * wet glass. World units are metres. Positive Y points toward the radiator. */
 function smooth(a: number, b: number, x: number) {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 }
 
+// Raise the chassis as a unit, keeping cockpit, wiper path and driver rig in register.
+export const LIFT = .166;
+export const TYRE_SCALE = 1.18;
+export const HUB_Z = .325 * TYRE_SCALE - LIFT;
+
 export function mpvPoint([x, y, z]: readonly number[]) {
-  const rear = smooth(.26, 1.59, -y), up = smooth(.75, 1.47, z);
-  const side = smooth(.3, .7, Math.abs(x)), back = smooth(.28, -.38, y);
-  const dz = up * (.153 * back + .084 * rear);
-  const dy = -.125 * smooth(1.43, 1.78, -y) - rear * (.09 * smooth(.61, .88, z) + .245 * up);
-  return [x + Math.sign(x) * side * up * back * .054, y + dy, z + dz];
+
+  const ax=Math.abs(x), flank=smooth(.66,.89,ax);
+  const roof=smooth(.86,1.45,z);
+  const back=smooth(-.07,-1.50,y);
+  const fender=.09*flank*smooth(.55,.38,Math.abs(Math.abs(y)-1.23))*smooth(.95,.77,z);
+  const step=smooth(.68,.83,ax)*smooth(.38,.26,z)*smooth(.94,.74,Math.abs(y));
+  const rise=smooth(.54,.24,z)*smooth(1.54,1.87,y);
+  const hood=smooth(.72,.9,y)*smooth(1.82,1.24,y)*smooth(.64,.77,z);
+  return [x+Math.sign(x)*(fender+.039*roof*smooth(.38,.65,ax)+.031*step),y-.124*back*roof-.093*rise,z+.047*roof*smooth(.32,-.22,y)+.039*hood+.054*rise];
 }
 
 /** Local derivatives of the same deformation used for the sheet metal and

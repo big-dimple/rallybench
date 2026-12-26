@@ -4,7 +4,7 @@ import './handheld.css';
 import { h } from './dom';
 import { sign } from './sign';
 
-const img = new Image(); img.alt = ''; img.className = 'photo'; img.onload = () => img.classList.add('on'); img.src = 'assets/ui/still.avif';
+const img = new Image(); img.alt = ''; img.className = 'photo'; img.onload = () => img.classList.add('on'); img.src = 'assets/ui/still.avif?v=86';
 const title = h('div', 'title', sign(592, 108, 42), h('span', '', '淀山湖土菜馆之路'));
 const address = location.origin + location.pathname;
 /** The first thing to do is a sign, the second one is only written below it. */

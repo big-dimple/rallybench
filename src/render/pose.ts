@@ -1,4 +1,5 @@
 /** One car in the picture: where its moving parts are, its driver at work, and the numbers that the shaders of the car want (CarU in wgsl/car_common.wgsl). The own car and that of the opponent each have one. */
+import { TYRE_SCALE } from '../world/mpv';
 import type { Gpu } from '../core/gpu';
 import { mat4, transformPoint } from '../core/math';
 import { DriverBody } from './body';
@@ -23,7 +24,7 @@ export class CarPose {
       const turn = -s.steerWheel * rad; for (const n of ['hands', 'rim', 'screen_spin', 'paddle_l', 'paddle_r']) c.pose(n, 0, 0, turn);
       // gear lever, handbrake and pedals move only with the hand and the feet of the driver
       const h = b?.head ?? [0, 0, 0]; b?.step(s); c.pose('head', s.headPitch, s.headRoll, -s.headYaw, h[0], h[1], h[2]); c.pose('shifter', b ? b.lever : s.shifter); c.pose('handbrake', b ? b.handbrake : s.handbrake * .35); if (b) for (const k of ['gas', 'brake', 'clutch'] as const) c.pose('pedal_' + k, -PEDAL[k] * b.pedals[k]);
-      (['fl', 'fr', 'rl', 'rr'] as const).forEach((n, k) => { const w = s.wheels[k], up = Math.min(w.heave, .1), e = i.damage?.state.bent[k], bad = e && c.hurt && e.t <= i.damage!.t ? e : null; c.pose('hub_' + n, 0, bad ? (k & 1 ? 1 : -1) * bad.camber : 0, -w.steer + (bad?.toe ?? 0), 0, bad?.back ?? 0, up); c.pose('wheel_' + n, -w.spin); c.pose('arm_' + n, 0, (k & 1 ? -1 : 1) * Math.asin(Math.max(-.4, Math.min(.4, up / .37)))); c.pose('flap_' + n, -Math.min(.55, (i.speed / 30) ** 2 * .42) - Math.sin(i.time * (31 + k * 3)) * .05 * Math.min(1, i.speed / 25)); });
+      (['fl', 'fr', 'rl', 'rr'] as const).forEach((n, k) => { const w = s.wheels[k], up = Math.min(w.heave, .1), e = i.damage?.state.bent[k], bad = e && c.hurt && e.t <= i.damage!.t ? e : null; c.pose('hub_' + n, 0, bad ? (k & 1 ? 1 : -1) * bad.camber : 0, -w.steer + (bad?.toe ?? 0), 0, bad?.back ?? 0, up); c.pose('wheel_' + n, -w.spin / TYRE_SCALE); c.pose('arm_' + n, 0, (k & 1 ? -1 : 1) * Math.asin(Math.max(-.4, Math.min(.4, up / .37)))); c.pose('flap_' + n, -Math.min(.55, (i.speed / 30) ** 2 * .42) - Math.sin(i.time * (31 + k * 3)) * .05 * Math.min(1, i.speed / 25)); });
     }
     if (b) { c.bones.set(b.bones); this.rim = [b.grip[0] + b.grip[1] + b.grip[2] > .5 ? 'hands_rim_held' : 'hands_rim_free']; } c.upload(); c.hurt?.prepare(i); const inv = mat4.invRigid(mat4.create(), i.car), eye = transformPoint(inv, [i.camera[12], i.camera[13], i.camera[14]]); this.eye[0] = eye[0]; this.eye[1] = eye[1]; this.eye[2] = eye[2];
     const l = [0, 1, 2].map(k => i.sunDir[0] * i.car[k * 4] + i.sunDir[1] * i.car[k * 4 + 1] + i.sunDir[2] * i.car[k * 4 + 2]), cam = mat4.lookAlong(mat4.create(), [l[0] * 6, .1 + l[1] * 6, .75 + l[2] * 6], [-l[0], -l[1], -l[2]], [0, 0, 1]), m = mat4.mul(mat4.create(), mat4.ortho(mat4.create(), -2.6, 2.6, -2.6, 2.6, 3, 9), mat4.invRigid(mat4.create(), cam));

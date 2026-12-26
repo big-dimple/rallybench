@@ -1,6 +1,6 @@
 Trollvei 84
 ===========
-Chinese adaptation: 淀山湖土菜馆之路 (Pinweiku). Modified interface, route, graphics and signage. Adapted the original rally car into a high-roof MPV, with updated surface normals and optimized lighting textures. Original driver, interior, materials and damage system retained.
+Chinese adaptation: 淀山湖土菜馆之路 (Pinweiku). Modified interface, route, graphics and signage. Adapted the original rally car into a lifted off-road rally car with personalized registration plates, with updated surface normals and optimized lighting textures. Original driver, interior, materials and damage system retained.
 Original work: Trollvei 84 by @matthewabides, https://github.com/matthewthedude/rallybench
 Code: MIT. Models, textures, sound data, pictures: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
 Scans of bark, stone, forest floor and the sky: Poly Haven, https://polyhaven.com, CC0. Thank you!

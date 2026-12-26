@@ -2,6 +2,7 @@
 import { WIDE } from '../world/wide';
 import { SECOND, repaint } from './paint';
 import type { Gpu } from '../core/gpu';
+import { plateMask } from './plate';
 import { bufferOf, shader, target } from '../core/gpu';
 import { roadVersion } from '../core/vehicleFiles';
 import type { Loader } from '../core/loader';
@@ -37,6 +38,15 @@ const LAMP: Record<string, number> = { head: 1, aux: 2, brake: 3, rear: 4, indic
 /** Which pipeline: only depth; triangles turned around; the car fades (that of the opponent, see tag() in car.wgsl). */
 export interface PipeOptions { depthOnly?: boolean; frontFace?: GPUFrontFace; fades?: boolean }
 export class Car {
+  private plateBuffer?: GPUBuffer;
+  private plateName = '五菱审车';
+
+  setPlate(name: string) {
+    if (name === this.plateName) return;
+    this.plateName = name;
+    if (this.plateBuffer) this.gpu.queue.writeBuffer(this.plateBuffer, 0, plateMask(name));
+  }
+
   readonly sets: Map<string, CarSet>; /** other colours than those of the set */ readonly paint = new Map<string, Paint>(); /** the bodywork and the metal behind it in the second livery, on the page of a race */ readonly second = new Map<string, Paint>(); /** the damaged car, once it is loaded */ hurt: Hurt | null = null; readonly setLayout: GPUBindGroupLayout; readonly code: string; readonly layout: GPUBindGroupLayout; private pipes: Map<string, GPURenderPipeline>; private module: GPUShaderModule; readonly nodeBuf: GPUBuffer; private nodeData = new Float32Array(NODE_FLOATS * (MAX_NODES + BONES)); /** bones of the driver, 3 rows each: what they have done since the straight wheel (DriverBody.bones) */ readonly bones = new Float32Array(BONES * 12); private bonesWas: Float32Array | null = null; private list: Node[] = []; private tmp = mat4.create(); private tmp2 = mat4.create();
   readonly prev = new Map<number, Mat4>(); /** folder of the sets inside the assets */ folder = 'mpv';
   /** like: a second car of the same kind. It shares meshes, materials and pipelines with this one; poses, dents and colours are its own. */
@@ -86,7 +96,12 @@ export class Car {
       }
     }
     const uniform = bufferOf(d, u, U.UNIFORM), pad = (x: Uint8Array | null) => bufferOf(d, x ?? new Uint8Array(16), U.STORAGE), views = [base, nrm, orm].map(t => t.createView());
-    const bind = (u: GPUBuffer, from = views) => d.createBindGroup({ layout: this.setLayout, label: name, entries: [...from.map((resource, binding) => ({ binding, resource })), { binding: 3, resource: prt.createView({ dimension: '2d-array' }) }, { binding: 4, resource: ind.createView({ dimension: '2d-array' }) }, { binding: 5, resource: emit.createView() }, { binding: 6, resource: fill.createView() }, { binding: 7, resource: { buffer: u } }, { binding: 8, resource: { buffer: pad(mp) } }, { binding: 9, resource: { buffer: pad(mn) } }] });
+    // Exterior meshes have no skeletal morphs. Reuse that binding so mobile
+    // devices need no additional texture units, buffers or draw calls.
+    const normals = m.omitParts && name === 'exterior'
+      ? this.plateBuffer ??= bufferOf(d, plateMask(this.plateName), U.STORAGE, 'Driver plate')
+      : pad(mn);
+    const bind = (u: GPUBuffer, from = views) => d.createBindGroup({ layout: this.setLayout, label: name, entries: [...from.map((resource, binding) => ({ binding, resource })), { binding: 3, resource: prt.createView({ dimension: '2d-array' }) }, { binding: 4, resource: ind.createView({ dimension: '2d-array' }) }, { binding: 5, resource: emit.createView() }, { binding: 6, resource: fill.createView() }, { binding: 7, resource: { buffer: u } }, { binding: 8, resource: { buffer: pad(mp) } }, { binding: 9, resource: { buffer: normals } }] });
     const plain = (from = views) => { const v = u.slice(); v[51] = 1; return bind(bufferOf(d, v, U.UNIFORM), from); }, paint = (t: GPUTexture): Paint => { const from = [t.createView(), views[1], views[2]]; return { group: bind(uniform, from), plain: () => plain(from) }; };
     this.sets.set(name, { name, meta: m, road: road ? {ind, emit, fill} : undefined, vb: reuse?.vb ?? bufferOf(d, vb!, U.VERTEX | U.STORAGE, name + ' vertices'), ib: reuse?.ib ?? bufferOf(d, ib!, U.INDEX, name + ' indices'), group: bind(uniform), nodes, morph: !!m.morph, uniform, plain: () => plain(), paint, ...(name === 'exterior' ? { raw: vb } : name === 'cabin' ? { raw: vb, rawIndex: ib } : {}) });
     if (WIDE && (name === 'exterior' || name === 'under')) try { const b = await createImageBitmap(new Blob([await loader.bytes(f('base')) as BlobPart]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); this.second.set(name, paint(await repaint(d, textures, b, orm, SECOND, name === 'under'))); b.close(); } catch (e) { console.warn('both cars look the same:', String(e)); }

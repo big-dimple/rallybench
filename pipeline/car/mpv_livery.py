@@ -74,34 +74,14 @@ class Patch:
         ink(self.rgb, mask, color)
 
 
-def plates(im):
-    # Sample the actual condensed 8 of TR 40084. Like sun's registration(),
-    # repeat a single original glyph five times on both bumper plates.
+def plate_backing(im):
+    # Keep the original grain behind the two detachable, named plates.
+    # A torn bumper or grazing view must never expose a second registration.
     back = Patch(im, (3900,185,4045,735), REV)
-    p = back.rgb
-    sample = cv2.cvtColor(p[37:105,394:437], cv2.COLOR_RGB2GRAY)
-    eight = Image.fromarray(np.uint8(np.clip((211-sample.astype(float))*255/172, 0, 255)))
-    eight = eight.crop(eight.point(lambda x: 255 if x > 110 else 0).getbbox())
-    # Keep the black surround, the enamel grain and the slight slant of the UV island.
     back.erase((48,33,500,117),-170,1)
-    # Clean enamel in the gaps is a better donor than the black stamped rim.
-    rng=np.random.default_rng(86)
-    for x in range(49,499):
-        top=round(33-(x-49)*.012)
-        p[top:top+85,x]=np.clip(cv2.GaussianBlur(p[top:top+85,x:x+1],(1,9),2)[:,0].astype(float)
-                                 +rng.normal(0,1.4,(85,1)),0,255)
-    glyph = eight.resize((40,64),Image.Resampling.LANCZOS)
-    for i in range(5):
-        x = 140 + 57*i
-        y = round(44 - x*.012)
-        ink(p[y:y+64,x:x+40],glyph,(32,30,28))
     back.done()
     front = Patch(im,(1868,3045,2098,3160),Y)
     front.erase((61,43,160,69),-143)
-    small = eight.resize((13,22),Image.Resampling.LANCZOS)
-    for i in range(5):
-        x=72+i*17
-        ink(front.rgb[45:67,x:x+13],small,BLACK)
     front.done()
 
 
@@ -186,7 +166,7 @@ def doors(im):
 
 
 def exterior_labels(im):
-    plates(im)
+    plate_backing(im)
     doors(im)
     # Preserve the baked outlines of the sponsor patches on the hood, front
     # valance, rear wings and mudflaps. No rectangular overlays.

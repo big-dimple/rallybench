@@ -1,7 +1,7 @@
 // What the car does to the light around it: it hides a part of the sky from the ground. Closed forms, no textures; needs only frame.wgsl, so every shader of the world can call it (docs/outside.md).
 // Car space: X right, Y forward, Z up, origin on the ground between the axles. Numbers: hardpoints.py of the film.
-const BESIDE_R = .325;                                                     // tyre: radius, half width
-const BESIDE_W = .1025;
+const BESIDE_R = .3835;                                                     // tyre: radius, half width
+const BESIDE_W = .15;
 
 /** Place in car space of a point relative to the camera. */
 fn beside(rel: vec3f) -> vec3f { let q = rel + (V.cam - F.carPos); return vec3f(dot(q, F.carX), dot(q, F.carY), dot(q, F.carZ)); }
@@ -18,11 +18,11 @@ fn beside_plate(lo: vec2f, hi: vec2f, h: f32) -> f32 {
 fn beside_shade(p: vec3f) -> f32 {
   let x = abs(p.x); let y = p.y; let tail = -1.763; let nose = 1.977; let half = .823; if (x > 4.4 || y > 6 || y < -6) { return 0; }
   // the wheels follow the ground as far as their springs let them
-  let gap = max(-.085 - p.z, 0); let below = .219 - p.z;
+  let gap = max(-.251 - p.z, 0); let below = .219 - p.z;
   var body = 0.0; if (below > 0) { body = beside_plate(vec2f(-half - x, tail - y), vec2f(half - x, nose - y), max(below, .02)); }
   if (x > half) { body += beside_wall(x - half + .002, vec2f(tail - y, nose - y), vec2f(below, .70 - p.z)); }
   if (y > nose) { body += beside_wall(y - nose + .002, vec2f(-half - x, half - x), vec2f(below, .414 - p.z)); } else if (y < tail) { body += beside_wall(tail - y + .002, vec2f(-half - x, half - x), vec2f(below, .665 - p.z)); }
-  let w = abs(vec2f(x - .78, abs(y) - 1.23)); let H = BESIDE_R + gap; let d2 = w.y * w.y + H * H; let s = 1.6 * (sqrt(d2) - BESIDE_R) + .004;
+  let w = abs(vec2f(x - .828, abs(y) - 1.23)); let H = BESIDE_R + gap; let d2 = w.y * w.y + H * H; let s = 1.6 * (sqrt(d2) - BESIDE_R) + .004;
   let u = vec2f(w.x + BESIDE_W, w.x - BESIDE_W) / s; let g = u / (1 + u * u) + beside_atan(u.xyxy).xy; var tyre = BESIDE_R * H / d2 * (g.x - g.y) * .31830989;
   if (w.x > BESIDE_W) { let side = beside_wall(w.x - BESIDE_W + .002, vec2f(-.329 - w.y, .329 - w.y), vec2f(gap, gap + .6)); tyre = side + tyre * (1 - 2 * side); }
   // below the floor the wheels close what the body leaves open, beside the car both hide the same part
@@ -86,5 +86,9 @@ fn beside_lens(p: vec3f, eye: vec3f) -> vec3f {
   let ring = .75 + .25 * cos(r * 19 + own * 2 * fine); let rest = (.16 + .55 * exp(-off * 1.1)) * ring * line * (.75 + .35 * dot(q, t / (1 + sqrt(off))));
   // bulb with its shield in the middle, dark rim
   let bulb = .30 + .70 * smoothstep(.13, .21, length(vec2f(q.x * select(1.0, 1.83, head), q.y))); let edge = select(1 - smoothstep(.88, 1.0, r), (1 - smoothstep(.92, 1.0, abs(q.x))) * (1 - smoothstep(.87, 1.0, abs(q.y))), head);
-  return (mix(vec3f(1, .74, .42), vec3f(1, .90, .72), sat(hot)) * (power * hot * mix(1.0, line, .55)) + vec3f(1, .86, .66) * rest) * (bulb * (.10 + .90 * edge));
+  // Recess the ribbed reflector in its black surround. Keep the optical
+  // centre hot and the fluted edges visible under rain bloom.
+  let rim = length(max(abs(q) - vec2f(.69,.62),vec2f(0)));
+  let lens = select(1., (.66 - .65 * smoothstep(.015,.205,rim)) * (.28 + .72 * smoothstep(.08,.29,r)), head);
+  return lens * (mix(vec3f(1, .74, .42), vec3f(1, .90, .72), sat(hot)) * (power * hot * mix(1.0, line, .55)) + vec3f(1, .86, .66) * rest) * (bulb * (.10 + .90 * edge));
 }

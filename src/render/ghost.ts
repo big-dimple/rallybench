@@ -1,4 +1,5 @@
 /** The car of the best run, drawn as a car one can look through. Which run and where it is: src/game/tape.ts. See docs/outside.md. */
+import { TYRE_SCALE } from '../world/mpv';
 import { shader } from '../core/gpu';
 import type { Loader } from '../core/loader';
 import { mat4, type Mat4 } from '../core/math';
@@ -45,7 +46,7 @@ export class Ghost implements WorldPart {
     for (let k = 0; k < set.nodes.length; k++) {
       const n = set.nodes[k].meta, p = n.pivot, m = this.turn, o = k * PART, { wheel, rolls, flap } = this.joints[k]; mat4.translation(m, 0, 0, 0);
       // wheels steer and roll, the flaps behind them hang in the wind; all axes are those of the car
-      if (wheel >= 0) { mat4.axisAngle(m, 0, 0, 1, -s.wheels[wheel].steer); if (rolls) mat4.mul(m, m, mat4.axisAngle(this.spin, 1, 0, 0, -s.wheels[wheel].spin)); } else if (flap) mat4.axisAngle(m, 1, 0, 0, -Math.min(.55, (s.speed / 30) ** 2 * .42));
+      if (wheel >= 0) { mat4.axisAngle(m, 0, 0, 1, -s.wheels[wheel].steer); if (rolls) mat4.mul(m, m, mat4.axisAngle(this.spin, 1, 0, 0, -s.wheels[wheel].spin / TYRE_SCALE)); } else if (flap) mat4.axisAngle(m, 1, 0, 0, -Math.min(.55, (s.speed / 30) ** 2 * .42));
       for (let a = 0; a < 3; a++) { f[o + a] = n.lo[a]; f[o + 4 + a] = n.size[a]; const r = o + 8 + a * 4; f[r] = m[a]; f[r + 1] = m[4 + a]; f[r + 2] = m[8 + a]; f[r + 3] = p ? p[a] - m[a] * p[0] - m[4 + a] * p[1] - m[8 + a] * p[2] : 0; }
     }
     q.writeBuffer(this.uniform, 0, u); q.writeBuffer(this.buffer, 0, f);

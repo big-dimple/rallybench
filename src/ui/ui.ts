@@ -7,6 +7,7 @@
  *
  * The pages follow hud.phase. While one is open (ui.modal) the interface reads keyboard and gamepad itself and keeps the keys away from the game.
  */
+import { CAR_NAME } from '../core/vehicleFiles.ts';
 import './typeface.css';
 import './ui.css';
 import { LEG, TOUR } from '../game/stage';
@@ -41,7 +42,7 @@ import { VoiceEntry, voiceKeys } from './voice';
 import { VOICE_ROWS } from './voice_rows';
 import { List, SettingsRows, Switch, enter, fullButton, hint, longer, type Item, type Nav } from './widgets';
 
-export interface UIEvents { start(tour?: boolean): void; restart(): void; resume(): void; pause?(): void; changeView?(): void; viewName?(): string; endReplay?(): void; recover?(): void; menu(): void; replay(): void; settings(s: Settings): void; fullscreen(): void; /** a room for an online race, with contact between the cars or without */ friend?(contact: Contact): void }
+export interface UIEvents { rename?(name: string): void; start(tour?: boolean): void; restart(): void; resume(): void; pause?(): void; changeView?(): void; viewName?(): string; endReplay?(): void; recover?(): void; menu(): void; replay(): void; settings(s: Settings): void; fullscreen(): void; /** a room for an online race, with contact between the cars or without */ friend?(contact: Contact): void }
 /** test: nobody plays. The entry form stays away, no time is kept. Missing = the browser decides: one without a window or steered by a program belongs to a test. */
 export interface UIOptions { test?: boolean; localOnly?: boolean; /** table of the world, only for tests of the interface */ table?: Table; /** this page is an online race: a room instead of the menu */ race?: RaceDesk | null; /** the search for an opponent whom nobody knows, missing = only friends can meet */ seek?: Seeker | null; /** the voice chat with the other one, missing = there is none */ voice?: VoiceDesk | null }
 /** pad = the button of a gamepad, not a key */
@@ -75,6 +76,8 @@ export class UI {
     this.touchLayer = new TouchLayer(controls, () => this.on.pause?.(), () => this.on.endReplay?.());
     this.el.append(this.touchLayer.el);
   }
+
+  get driverName() { return this.driver.name; }
 
   constructor(readonly root: HTMLElement, settings: Settings, private on: UIEvents, o: UIOptions = {}) {
     this.test = o.test ?? robot();
@@ -248,7 +251,7 @@ export class UI {
   /** first = in front of the first start, else somebody only changes the name */
   private entryPage(first: boolean, then?: () => void, text?: string): Page {
     if (first) this.guard = performance.now() + 500;                                                    // ignore a key held from the previous page
-    return new EntryForm(this.driver, first, [['座驾', '宏光改装版 · 86'], ['路线', this.phase === 'menu' ? '秋林柏油路' : this.last?.leg === undefined ? '短途试跑' : '三段赴宴'], ['路况', '湿滑柏油']], { text: text ?? (this.race ? '准备就绪' : undefined), save: name => { this.driver = { ...this.driver, name, entered: true }; if (!this.test) saveDriver(this.driver); this.race?.called(name); }, go: () => { if (then) { this.close(); then(); return; } if (first && !this.race) { this.on.start(); return; } this.close(); if (first) this.race!.ready(true); }, back: () => this.close() }, this.el.dataset.input !== 'touch', !this.localOnly && this.scores.any ? () => this.scores.remove(this.driver.id) : undefined);
+    return new EntryForm(this.driver, first, [['座驾', CAR_NAME + ' · 86'], ['路线', this.phase === 'menu' ? '秋林柏油路' : this.last?.leg === undefined ? '短途试跑' : '三段赴宴'], ['路况', '湿滑柏油']], { text: text ?? (this.race ? '准备就绪' : undefined), save: name => { this.driver = { ...this.driver, name, entered: true }; if (!this.test) saveDriver(this.driver); this.on.rename?.(name); this.race?.called(name); }, go: () => { if (then) { this.close(); then(); return; } if (first && !this.race) { this.on.start(); return; } this.close(); if (first) this.race!.ready(true); }, back: () => this.close() }, this.el.dataset.input !== 'touch', !this.localOnly && this.scores.any ? () => this.scores.remove(this.driver.id) : undefined);
   }
   /** Never throw away a run on the key also used to start or confirm. */
   private discard(s: HudState, quit: boolean, shortcut = false) {

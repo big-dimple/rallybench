@@ -4,9 +4,23 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { closeUp, roadVersion } from '../src/core/vehicleFiles.ts';
 import { parsePack } from '../src/core/pack.ts';
-import { mpvFrame, mpvPoint } from '../src/world/mpv.ts';
+import { Loading, partOf } from '../src/app/loading.ts';
+import { plateLines } from '../src/render/plate.ts';
+import { HUB_Z, LIFT, TYRE_SCALE, mpvFrame, mpvPoint } from '../src/world/mpv.ts';
 
 const assets = new URL('../public/assets/', import.meta.url);
+
+test('the file queue and both exterior renderers share the displayed car name', async () => {
+  const name = '五菱审车';
+  for (const file of ['mpv/exterior.pack', 'mpv/road/driver.pack', 'car/hurt.pack']) {
+    assert.equal(partOf(file), name);
+  }
+  const steps = [];
+  const loader = new Loading((_, step) => steps.push(step));
+  await loader.run(name, 1, () => Promise.resolve());
+  assert.ok(steps.includes(name));
+  assert.equal(steps.includes('面包车'), false);
+});
 function pack(folder, name) {
   const url = new URL(folder + '/' + name + '.pack', assets);
   return parsePack(new Uint8Array(readFileSync(url)), url.pathname);
@@ -98,13 +112,32 @@ test('deformed glass stays perpendicular to its normal and preserves the origina
   }
 });
 
-test('roof and tail change without moving the running gear or restoring removed parts at distance', async () => {
+test('raised body, guards and off-road tyres keep their contact patch and suspension travel', async () => {
   const original = pack('car', 'exterior'), car = pack('mpv', 'exterior');
   const [body, ...gear] = car.meta.nodes, [base, ...originalGear] = original.meta.nodes;
-  assert.deepEqual(gear, originalGear);
-  assert.ok(body.size[2] > base.size[2] + .12);
-  assert.ok(body.lo[1] < base.lo[1] - .1);
-  for (const p of [[0, .58, .83], [.72, .34, 1.29], [-.7, -1.2, .28]]) {
+  for (const [i,node] of gear.entries()) {
+    const old = originalGear[i];
+    const dz = node.name.startsWith('flap_') ? .13-LIFT : HUB_Z-.325;
+    assert.deepEqual(node.draws, old.draws);
+    assert.deepEqual(node.pivot, [old.pivot[0],old.pivot[1],old.pivot[2]+dz]);
+    if (!node.name.startsWith('wheel_')) {
+      assert.deepEqual(node.size,old.size);
+      assert.deepEqual(node.lo,[old.lo[0],old.lo[1],old.lo[2]+dz]);
+      continue;
+    }
+    assert.equal(node.size[0],old.size[0]*1.47);
+    for (const k of [1,2]) {
+      assert.equal(node.size[k],old.size[k]*TYRE_SCALE);
+      const lo = old.pivot[k]+(old.lo[k]-old.pivot[k])*TYRE_SCALE;
+      assert.equal(node.lo[k],k===2 ? lo+dz : lo);
+    }
+    assert.ok(Math.abs(node.pivot[2]+LIFT-.325*TYRE_SCALE) < 1e-6);
+  }
+  assert.ok(body.size[0] > base.size[0] + .05);
+  assert.equal(body.lo[1], base.lo[1]);
+  const [,hatch,roof] = mpvPoint([0,-1.31,1.40]);
+  assert.ok(hatch < -1.42 && hatch > -1.44 && roof > 1.44 && roof < 1.45);
+  for (const p of [[0, .58, .83], [0, .34, 1.29], [0, -1.2, .28]]) {
     assert.deepEqual(mpvPoint(p), p);
   }
   const damage = pack('mpv', 'hurt'), parts = await damage.get('part'), omit = new Set(car.meta.omitParts);
@@ -139,4 +172,66 @@ test('both five-piece grille and tail badges survive the LOD switch and the dama
       Array.from(broken.slice(start, start+n).filter(badge)));
     assert.deepEqual(dented.sort((a,b)=>a-b), Array.from(ids).sort((a,b)=>a-b));
   }
+});
+
+test('the radiator screen, surround and folded vanes share the body in every draw', async () => {
+  const car = pack('mpv', 'exterior'), damage = pack('mpv', 'hurt');
+  const vb = await car.bytes('vb'), words = new Uint16Array(vb.buffer, vb.byteOffset, vb.byteLength / 2);
+  const parts = await damage.get('part'), whole = await car.get('ib'), dent = await damage.get('ib');
+  const shell = damage.meta.parts.indexOf('body');
+  const grille = i => i < vb.length / 20 && words[i*10+9] === 65535
+    && words[i*10+8] >= 64064 && words[i*10+8] < 65000 && parts[i] === shell
+    && car.meta.nodes[0].lo[1] + car.meta.nodes[0].size[1]*words[i*10+1]/65535 > 1.90;
+  let near;
+  for (const name of ['body', 'body_far']) {
+    const draw = car.meta.nodes[0].draws.find(d => d.name === name);
+    const ids = Array.from(whole.subarray(draw.first, draw.first + draw.count).filter(grille)).sort((a,b) => a-b);
+    assert.deepEqual(new Set(ids.map(i => (words[i*10+8] - 64000) / 64)), new Set([1,2,3,4,5,6]));
+    const {lo,size} = car.meta.nodes[0];
+    assert.ok(ids.every(i => parts[i] === shell && lo[1] + size[1]*words[i*10+1]/65535 > 1.90));
+    if (near) assert.deepEqual(ids, near);
+    near = ids;
+    const ranges = damage.meta.draws.find(d => d.name === name).parts;
+    const damaged = ranges.filter(([p]) => p === shell).flatMap(([,first,count]) =>
+      Array.from(dent.subarray(first, first+count).filter(grille)));
+    assert.deepEqual(damaged.sort((a,b) => a-b), ids);
+  }
+});
+
+test('nameplates face the reader at both ends and stay with their own damaged panels', async () => {
+  const car = pack('mpv','exterior'), damage = pack('mpv','hurt');
+  const vb = await car.bytes('vb'), ib = await car.get('ib'), hurt = await damage.get('ib');
+  const words = new Uint16Array(vb.buffer,vb.byteOffset,vb.byteLength/2);
+  const parts = await damage.get('part'), node = car.meta.nodes[0];
+  const plate = id => id < vb.length/20 && vb[id*20+14] === 0;
+  const point = (id,k) => node.lo[k] + node.size[k]*words[id*10+k]/65535;
+  let near;
+  for (const name of ['body','body_far']) {
+    const draw = node.draws.find(d => d.name === name);
+    const faces = ib.slice(draw.first,draw.first+draw.count).filter(plate).sort();
+    assert.equal(faces.length, 36);
+    if (near) assert.deepEqual(faces, near);
+    near = faces;
+    const ranges = damage.meta.draws.find(d => d.name === name).parts;
+    for (const [side,panel,z] of [[1,'bumperF',.471],[-1,'body',.698]]) {
+      const part = damage.meta.parts.indexOf(panel);
+      const ids = Array.from(faces.filter(i => side * point(i,1) > 1.78));
+      assert.equal(ids.length, 18);
+      for (const id of ids) {
+        assert.equal(parts[id],part);
+        assert.ok(Math.abs(words[id*10+8]/65535 - (.5 - side * .4 * point(id,0)/.238)) < .0002);
+        assert.ok(Math.abs(words[id*10+9]/65535 - (.5 - .4 * (point(id,2)-z)/.061)) < .0002);
+      }
+      const damaged = ranges.filter(r => r[0] === part).flatMap(([,start,count]) =>
+        Array.from(hurt.subarray(start,start+count).filter(plate)));
+      assert.deepEqual(damaged.sort((a,b) => a-b),ids);
+    }
+  }
+});
+
+test('a nickname keeps whole Han characters and accented letters on one or two rows', () => {
+  const measure = s => Array.from(s).reduce((w,c) => w + (/\p{M}/u.test(c) ? 0 : /\p{Script=Han}/u.test(c) ? 2 : 1),0);
+  assert.deepEqual(plateLines('沪A-86老王',measure,16),['沪A-86老王']);
+  assert.deepEqual(plateLines('淀山湖土菜馆今晚红烧肉给我留一块',measure,16),['淀山湖土菜馆今晚','红烧肉给我留一块']);
+  assert.deepEqual(plateLines('阿Q\u0301小王',measure,5),['阿Q\u0301','小王']);
 });

@@ -5,6 +5,7 @@ import type { DamageNow } from '../damage/types';
 import type { Past } from '../fx/steam';
 import type { FrameInput, RivalInput } from '../render/parts';
 import { FINAL, HERO, OUTSIDE, mixLooks, type FilmLook } from '../render/post/looks';
+import { LIFT } from '../world/mpv';
 import { baked } from '../world/wide';
 import { centrePoint, type StagePoint, type Track, type Vec3 as Point } from '../world/track';
 
@@ -78,13 +79,20 @@ export class FrameBuilder {
     i.sun = o.sun ?? w.sun; i.sunDir[0] = Math.sin(w.sunAzimuth) * ce; i.sunDir[1] = Math.cos(w.sunAzimuth) * ce; i.sunDir[2] = Math.sin(w.sunElevation); i.sunColor[0] = S[0]; i.sunColor[1] = S[1]; i.sunColor[2] = S[2]; i.haze = Math.round((HAZE[0] + (HAZE[1] - HAZE[0]) * Math.min(Math.max((c.s - HAZE_FROM) / (HAZE_TO - HAZE_FROM), 0), 1)) * 100) / 100; i.sky = w.sky; i.fog = o.fog ?? w.fog; i.rain = o.rain ?? w.rain;
     // gusts: the plants bend and tremble with the wind, in the still pictures of the film they stand still
     const gust = calm ? 0 : Math.max(.15, .62 + .34 * drift(time * .21, 1) + .22 * drift(time * .67, 2)), turn = calm ? 0 : .35 * drift(time * .13, 3); i.wind[0] = gust * (WIND[0] * Math.cos(turn) - WIND[1] * Math.sin(turn)); i.wind[1] = gust * (WIND[0] * Math.sin(turn) + WIND[1] * Math.cos(turn)); i.breeze = calm ? i.wind : BREEZE;
-    mat4.copy(i.car, v.car); i.speed = c.speed; i.sd[0] = c.s; i.sd[1] = baked(c.d); i.road = this.plane.update(v.matrix, c.s);
+    mat4.copy(i.car, v.car);
+    // Only body-mounted cameras follow the lift. Keep the world and road fixed.
+    for (let k=0; k<3; k++) {
+      const offset = LIFT * v.car[8+k];
+      i.car[12+k] += offset;
+      if (v.inCar || v.mode === 'cockpit' || v.mode === 'bonnet') (i.camera as Mat4)[12+k] += offset;
+    }
+    i.speed = c.speed; i.sd[0] = c.s; i.sd[1] = baked(c.d); i.road = this.plane.update(v.matrix, c.s);
     // the cameras on the bonnet and at the wheel are fixed to the body too, but they see the car from outside
     const inside = i.cockpit = v.mode === 'cockpit' || (v.mode === 'trackside' && v.shot === 'cabin'); i.shutter = (inside || v.mode === 'bonnet' ? SHUTTER.inside : SHUTTER.outside) * (o.mb ?? st.motionBlur) * this.flow; i.lodScale = o.lod ?? lod * Math.min(1, Math.tan(v.fov * Math.PI / 360) / .649);     // a long lens brings far plants near: finer levels for them
     i.near = v.mode === 'chase' ? .9 : undefined;     // twigs that brush the lens are cut away; car and ground are never that near
-    i.state = c; i.events = g.events; i.damage = g.damage ?? null; i.past = g.tape ?? null; const b = st.ghost && !g.rival ? g.ghost : null, B = this.ghost; if (b) { bodyMatrix(B.car, b.x, b.y, b.z, b.yaw, b.pitch, b.roll); B.state = b; B.show = g.ghostShow ?? 1; } i.ghost = b ? B : null; i.cut = v.cut || inside !== this.inside; this.inside = inside; const r = i.rival = g.rival ? this.other(g.rival) : null; if (!r) this.cuts = -1; i.others = r?.damage && r.show > .3 ? [{ car: r.car, state: r.state, damage: r.damage, past: r.past }] : null; i.grain = o.grain ?? st.grain; i.look = inside ? INSIDE : late && i.sun > 0 ? mixLooks(OUTSIDE, LOW_SUN, i.sun, this.look) : OUTSIDE; return i;
+    i.state = c; i.events = g.events; i.damage = g.damage ?? null; i.past = g.tape ?? null; const b = st.ghost && !g.rival ? g.ghost : null, B = this.ghost; if (b) { bodyMatrix(B.car, b.x, b.y, b.z, b.yaw, b.pitch, b.roll); for (let k=0;k<3;k++) B.car[12+k] += LIFT*B.car[8+k]; B.state = b; B.show = g.ghostShow ?? 1; } i.ghost = b ? B : null; i.cut = v.cut || inside !== this.inside; this.inside = inside; const r = i.rival = g.rival ? this.other(g.rival) : null; if (!r) this.cuts = -1; i.others = r?.damage && r.show > .3 ? [{ car: r.car, state: r.state, damage: r.damage, past: r.past }] : null; i.grain = o.grain ?? st.grain; i.look = inside ? INSIDE : late && i.sun > 0 ? mixLooks(OUTSIDE, LOW_SUN, i.sun, this.look) : OUTSIDE; return i;
   }
   private other(o: Opponent): RivalInput {
-    const r = this.rival, c = o.car; bodyMatrix(r.car, c.x, c.y, c.z, c.yaw, c.pitch, c.roll); r.state = c; r.events = o.events; r.damage = o.damage; r.sd[0] = c.s; r.sd[1] = baked(c.d); r.show = o.show; r.past = o.tape ?? null; r.jumped = o.cuts !== this.cuts; this.cuts = o.cuts; return r;
+    const r = this.rival, c = o.car; bodyMatrix(r.car, c.x, c.y, c.z, c.yaw, c.pitch, c.roll); for (let k=0;k<3;k++) r.car[12+k] += LIFT*r.car[8+k]; r.state = c; r.events = o.events; r.damage = o.damage; r.sd[0] = c.s; r.sd[1] = baked(c.d); r.show = o.show; r.past = o.tape ?? null; r.jumped = o.cuts !== this.cuts; this.cuts = o.cuts; return r;
   }
 }

@@ -50,7 +50,7 @@
 .load { position: absolute; inset: 0; isolation: isolate; background: var(--dark); transition: opacity .7s; }
 .load.gone { opacity: 0; }
 /* the car in the picture sits between the two arms of the stage; below it the picture sinks into the dark */
-.still { --w: max(110vw, 196vh); position: absolute; left: calc(50vw - .456 * var(--w)); top: calc(44vh - .388 * var(--w)); width: var(--w); height: calc(.5625 * var(--w)); opacity: 0; transition: opacity 1.2s; }
+.still { --w: max(110vw, 208vh); position: absolute; left: calc(50vw - .456 * var(--w)); top: calc(39vh - .388 * var(--w)); width: var(--w); height: calc(.5625 * var(--w)); opacity: 0; transition: opacity 1.2s; }
 .still.on { opacity: 1; }
 .still img { width: 100%; height: 100%; display: block; transform-origin: 45.6% 69%; animation: drift 80s linear both; }
 @keyframes drift { to { transform: scale(1.1); } }
@@ -723,7 +723,7 @@
 .narrow .load > header, .narrow .load .state { left: .5rem; }
 .narrow .load > .hints, .narrow .bigmap text { display: none; }
 .narrow .load > .quit { display: flex; top: 2.6rem; right: .5rem; }
-.narrow .bigmap { top: 50%; transform: translate(-50%, -50%) scale(.48); }
+.narrow .bigmap { top: 60%; transform: translate(-50%, -50%) scale(.48); }
 .narrow .bigmap :is(.road, .done, .out) { stroke-width: 14; }
 .narrow .bigmap .case { stroke-width: 36; }
 .narrow .bigmap .split { stroke-width: 7; }

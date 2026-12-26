@@ -84,47 +84,130 @@ fn indirect_sun(uv: vec2f) -> vec3f { var s = vec3f(0); for (var k = 0u; k < 8u;
 
 /** n = normal with bump, g = without, r = the one for which the light maps were baked (differs from g only where the metal is bent) */
 struct Mat { base: vec3f, coat: f32, n: vec3f, rough: f32, g: vec3f, metal: f32, cavity: f32, r: vec3f }
-// Small enamel badge and brightwork on the existing grille and liftgate.
-// Work in car coordinates to follow the baked micro-normal, dirt and reflections.
-fn van_trim(p: vec3f, uv: vec2f, src: Mat) -> Mat {
+// The custom front and rear inserts occupy a reserved strip of the atlas.
+// Their material codes follow the vertices through LOD and crash deformation.
+fn brightwork(uv: vec2f) -> bool { return uv.y > .99999 && uv.x > .977; }
+fn van_trim(p: vec3f, uv: vec2f, src: Mat, pixel: f32) -> Mat {
   var m = src;
-  // The metal and the enamel are separate bevels with their own normals.
-  // Attribute tags stay with the mesh through damage and both LODs.
-  if (uv.y > .99999 && uv.x > .99) {
-    let band = round((uv.x * 65535. - 65000.) / 85.);
-    let gem = band > 2.5;
-    let silver = select(vec3f(.018,.021,.024), select(vec3f(.49,.52,.56), vec3f(.84,.86,.88), band > 1.5), band > .5);
-    let ruby = vec3f(.76,.016,.009) * select(select(.78,1.26,band < 4.5),.49,band > 5.5);
-    m.base = select(silver,ruby,gem);
-    m.metal = select(.86,.26,gem); m.coat = select(.32,.93,gem);
-    m.n = m.g; m.rough = select(.185,.155,gem); m.cavity = .96;
-    return m;
-  }
-  let front = p.y > 1.87 && abs(p.x) < .449 && p.z > .538 && p.z < .683;
-  let rear = p.y < -1.93 && abs(p.x) < .39 && p.z > .777 && p.z < .89;
-  if (!front && !rear) { return m; }
-  let dx = abs(p.x);
-  let line = select(abs(p.z - .789), abs(fract((p.z - .552 - dx * .036) / .041 + .5) - .5) * .041, front);
-  if (line < .0054) {
+  if (brightwork(uv)) {
+    m.n = m.g;
+    m.cavity = .96;
+    let code = uv.x * 65535.;
+    if (code < 64900.) {
+      let band = i32(round((code - 64000.) / 64.));
+      m.base = vec3f(.009,.011,.014); m.metal = .26; m.rough = .34; m.coat = .22;
+      if (band == 1) {
+        // Folded diamond mesh. Fade the grooves before they get narrower
+        // than one pixel. The border and the medallion shade the recess.
+        let q = p.xz / vec2f(.026,.015);
+        let ridge = abs(fract(vec2f(q.x+q.y, q.x-q.y)) - .5);
+        let grid = 1. - smoothstep(.015,.135,min(ridge.x,ridge.y));
+        let wire = mix(.25,grid,1. - smoothstep(.002,.007,pixel));
+        m.base = mix(vec3f(.002),vec3f(.046,.052,.059),wire);
+        m.cavity = (.39+.45*wire)*smoothstep(.0,.019,min(p.z-.547,.665-p.z));
+        m.coat = .08; m.rough = .44; m.metal = .42;
+      } else if (band >= 7) {
+        let edge = band == 8;
+        m.base = select(vec3f(.022,.024,.027),vec3f(.54,.022,.010),edge);
+        m.rough = select(.38,.26,edge); m.coat = select(.36,.87,edge);
+        m.cavity = .81;
+      } else if (band >= 3) {
+        let silver = select(vec3f(.41,.44,.47),vec3f(.82,.84,.87),band == 5);
+        m.base = select(select(silver,vec3f(.56,.59,.61),band==6),vec3f(.063,.072,.083),band==3);
+        m.metal = .82; m.rough = select(.225,.30,band==6); m.coat = .42;
+      }
+    } else {
+      let band = i32(round((code - 65000.) / 85.));
+      let silver = select(vec3f(.012,.014,.018),select(vec3f(.43,.46,.51),vec3f(.88,.91,.94),band==2),band>0);
+      let ruby = vec3f(.76,.011,.007) * select(select(.89,1.19,band==4),.65,band==6 || band==3);
+      let gem = band >= 3;
+      m.base = select(silver,ruby,gem);
+      m.metal = select(.84,.19,gem); m.coat = select(.34,.94,gem);
+      m.rough = select(.185,.15,gem);
+    }
+  } else if (p.y < -1.68 && abs(p.x) < .39 && abs(p.z-.789) < .0054) {
     m.base = vec3f(.48,.49,.50); m.metal = .72; m.rough = .22; m.coat = .35; m.cavity = max(m.cavity,.64);
-    m.n = normalize(m.n + vec3f(0,0,.32 * (line / .0054 - .5)));
+    m.n = normalize(m.n + vec3f(0,0,.32 * (abs(p.z-.789)/.0054 - .5)));
   }
+  let t = abs(p.y)-1.23;
+  let arch = length(vec2f(t, max(p.z-.329,0.)));
+  if(abs(p.x)>.944 && abs(t)<.52 && p.z<.854 && arch<.478) {
+    m.base = mix(m.base,vec3f(.025,.026,.028),.91);
+    m.coat=.085;m.rough=.58;
+  }
+  return m;
+}
+// Only the exterior set uses binding 9 as a packed R8 mip chain.
+fn plate_texel(p: vec2u, w: u32) -> f32 {
+  let index = (65536u - w*w/4u)*4u/3u + p.y*w + p.x;
+  return f32((morphNrm[index >> 2u] >> ((index & 3u) * 8u)) & 255u) / 255.;
+}
+fn plate_ink(uv: vec2f, level: u32) -> vec3f {
+  let w = 512u >> level;
+  let size = vec2u(w, w/4u);
+  let p = clamp(uv * vec2f(size) - .5, vec2f(0), vec2f(size) - 1.);
+  let a = vec2u(p);
+  let b = min(a + 1u, size - 1u);
+  let f = fract(p);
+  let top = vec2f(plate_texel(a,w), plate_texel(vec2u(b.x,a.y),w));
+  let bottom = vec2f(plate_texel(vec2u(a.x,b.y),w), plate_texel(b,w));
+  let ends = mix(top,bottom,f.y);
+  let slope = vec2f(ends.y-ends.x, dot(bottom-top,vec2f(1.-f.x,f.x)));
+  return vec3f(mix(ends.x,ends.y,f.x),slope);
+}
+fn name_plate(uv: vec2f, pixel: f32, src: Mat) -> Mat {
+  var m = src;
+  let lod = u32(clamp(round(log2(max(pixel,1.))),0.,6.));
+  let stamp = plate_ink(uv,lod);
+  let ink = stamp.x;
+  // Carry the flecks of mud on the neighbouring bumper over the pressed
+  // enamel. Explicit mip levels keep the tiny specks still at road distance.
+  let paintUV = (vec2f(1837,3095)+uv*vec2f(91,27))/4096.;
+  let paint = textureSampleLevel(tBase,linearClamp,paintUV,clamp(log2(max(pixel*.2,1.)),0.,2.)).rgb;
+  let dust = clamp((.52 - dot(paint, vec3f(.299,.587,.114)))*1.45,0.,.68);
+  let grime = dust * (.12+.64*uv.y*uv.y);
+  let xy = (uv-.5) * vec2f(476,122);
+  let q = vec2f(abs(xy.x)-220., xy.y);
+  let aa = clamp(pixel*.55,.55,6.);
+  let edge = min(238.-abs(xy.x),61.-abs(xy.y));
+  let ring = 1. - smoothstep(1.2-aa,1.2+aa,abs(edge-5.));
+  let radius = length(q);
+  let stud = 1.-smoothstep(5.-aa,5.+aa,radius);
+  let slot = 1.-smoothstep(.85-aa,.85+aa,abs(dot(q,vec2f(.8,.6))));
+  let shadow = 1.-smoothstep(5.-aa,7.+aa,length(q-vec2f(.3,1.)));
+  let ivory = vec3f(.675,.67,.625) * (.90+.10*uv.y) * (1.-grime);
+  m.base = mix(ivory,vec3f(.008,.014,.022),max(ink,max(shadow,ring)));
+  m.base = mix(m.base,vec3f(.49,.52,.55)*(1.-.89*slot),stud);
+  let relief = vec3f(stamp.y*sign(m.g.y),0,stamp.z) * (.26 / max(1.,pixel));
+  m.n = normalize(m.g + relief + vec3f(-q.x*sign(xy.x)*.07,0,-q.y*.07)*stud);
+  m.metal = mix(.06,.83,stud);
+  m.coat = .3;
+  m.rough = .38 - .14*stud + .34*grime;
+  m.cavity = .76 + .23*smoothstep(0.,7.,edge);
   return m;
 }
 fn material(i: CarOut) -> Mat {
   var m: Mat; let b = textureSampleBias(tBase, linearClamp, i.uv, -.5); let q = textureSampleBias(tNrm, linearClamp, i.uv, -.5); let o = textureSampleBias(tOrm, linearClamp, i.uv, -.5); m.base = b.rgb; m.coat = o.r; m.rough = clamp(o.g, .03, 1); m.metal = o.b; m.cavity = q.b;
-  m.g = normalize(i.normal); m.r = m.g; let t = normalize(i.tangent.xyz - m.g * dot(m.g, i.tangent.xyz)); let bt = cross(m.g, t) * i.tangent.w; let k = q.rg * 2 - 1; let z = sqrt(max(1 - dot(k, k), .02)); m.n = normalize(t * k.x + bt * k.y + m.g * z); if (U.mpv > .5) { return van_trim(i.p, i.uv, m); } return m;
+  m.g = normalize(i.normal); m.r = m.g; let t = normalize(i.tangent.xyz - m.g * dot(m.g, i.tangent.xyz)); let bt = cross(m.g, t) * i.tangent.w; let k = q.rg * 2 - 1; let z = sqrt(max(1 - dot(k, k), .02)); m.n = normalize(t * k.x + bt * k.y + m.g * z);
+  if (U.mpv > .5) {
+    let uv = (i.uv - .1)*1.25;
+    let pixel = length(fwidth(uv * vec2f(512,128)));
+    let footprint = length(fwidth(i.p.xz));
+    if (abs(i.tangent.w) < .1) { return name_plate(uv,pixel,m); }
+    return van_trim(i.p, i.uv, m, footprint);
+  }
+  return m;
 }
 /** Everything that reaches the eye from a point of the car. */
 fn car_shade(i: CarOut, m: Mat) -> vec3f {
   let v = normalize(to_car(-i.rel)); var n = m.n; if (dot(n, v) < .02) { n = normalize(n + v * (.02 - dot(n, v)) * 1.02); } let NoV = max(dot(n, v), .02); let F0 = mix(vec3f(.04), m.base, m.metal); let body = m.base * (1 - m.metal);
   // The original four-light pod cast a baked shadow over this area.
   // Use the scene's live light directions on the newly exposed metal.
-  let grille = U.mpv > .5 && i.p.y > 1.87 && abs(i.p.x) < .449 && i.p.z > .538 && i.p.z < .683;
   var L: Lit; if (U.plain > .5) { L = plain_light(n, m.g, v, m.rough, NoV, m.cavity); } else { L = lobe_light(i.uv, n, m.r, v, m.rough, NoV); }
-  if ((grille && (m.metal > .67 || m.coat > .8)) || (U.mpv > .5 && i.uv.y > .99999 && i.uv.x > .99)) { L = plain_light(n, m.g, v, m.rough, NoV, m.cavity); }
-  var soft = L.diffuse; let inside = U.inside > .5; let fq = textureSample(tFill, linearClamp, i.uv).rgb; soft += fq * fq * U.fill * C.fill;
-  if (C.sun > 0) { soft += indirect_sun(i.uv) * C.sun; }
+  let trim = U.mpv > .5 && (brightwork(i.uv) || abs(i.tangent.w) < .1);
+  if (trim) { L = plain_light(n, m.g, v, m.rough, NoV, m.cavity); }
+  var soft = L.diffuse; let inside = U.inside > .5; let fq = textureSample(tFill, linearClamp, i.uv).rgb; soft += select(fq * fq * U.fill * C.fill, vec3f(0), trim);
+  if (C.sun > 0) { soft += select(indirect_sun(i.uv) * C.sun, vec3f(0), trim); }
   let r = reflect(-v, n); let hor = sat(1 + 1.2 * dot(r, m.g)); let eb = env_brdf(m.rough, NoV); var mirror: vec3f; let occ = m.cavity * hor * hor;
   if (inside) { mirror = inside_mirror(i.p, r, m.rough) * occ; } else { mirror = outside_mirror(r, m.rough) * occ * sat(L.open * 1.15 + .05); }
   let film = select(.04 + .65 * (1 - m.coat), .06, inside);                                                      // outside the clear coat gets dull where mud lies on it
@@ -143,7 +226,7 @@ fn car_shade(i: CarOut, m: Mat) -> vec3f {
 /** Alpha of the picture = which part of the car this is, for the anti-aliasing: (node + 1) / 64. Parts that hang loose (nodes from 64 on) go with the bodywork, those on the road (bit 22) belong to the world. All of the car of the opponent is .875. */
 fn tag(i: CarOut) -> f32 { if (faded(i.pos.xy)) { discard; } let k = i.id & 255u; return select(select(select(f32(k + 1u) / 64.0, .5, k >= 64u), .875, C.rival > 0), 1.0, ((i.id >> 22u) & 1u) == 1u); }
 
-fn shade_opaque(i: CarOut) -> vec4f { let m = material(i); var c = car_shade(i, m); if (U.emit > 0) { c += textureSample(tEmit, linearClamp, i.uv).rgb * U.emit; } return vec4f(c, tag(i)); }
+fn shade_opaque(i: CarOut) -> vec4f { let m = material(i); var c = car_shade(i, m); if (U.emit > 0) { c += select(textureSample(tEmit, linearClamp, i.uv).rgb * U.emit, vec3f(0), U.mpv > .5 && abs(i.tangent.w) < .1); } return vec4f(c, tag(i)); }
 fn shade_cutout(i: CarOut) -> vec4f { let m = material(i); let a = textureSample(tBase, linearClamp, i.uv).a; let c = car_shade(i, m); if (a < .5) { discard; } return vec4f(c, tag(i)); }
 fn shade_emissive(i: CarOut) -> vec4f { let m = material(i); return vec4f(car_shade(i, m) + textureSample(tEmit, linearClamp, i.uv).rgb * max(U.emit, 1), tag(i)); }
 fn shade_screen(i: CarOut) -> vec4f { let c = textureSample(screenTex, linearClamp, i.uv).rgb; let v = normalize(C.cam - i.p); let n = normalize(i.normal); let f = fresnel1(.04, max(dot(n, v), .02)); return vec4f(c * C.screenGain + inside_mirror(i.p, reflect(-v, n), .12) * f, tag(i)); }
@@ -164,8 +247,7 @@ fn shade_glass(i: CarOut) -> vec4f {
   if (U.inside > .5) { let f = fresnel1(.04, NoV) * 1.8; var c: vec3f; if (dot(C.cam - C.panoPos, C.cam - C.panoPos) < 1.4) { c = inside_mirror(i.p, r, .04); } else { c = outside_mirror(r, .02); } return vec4f(c * f, sat(f + .08)); }
   let print = ((i.id >> 8u) & 255u) == 1u; var cover = textureSample(tOrm, linearClamp, i.uv).r;
   if (U.mpv > .5 && i.p.y < -.48 && !print) {
-    let divider = 1 - smoothstep(.021,.027, abs(i.p.y + 1.113 + (i.p.z - .98)*.14));
-    cover = max(cover, select(.18, mix(.24,.98,divider), abs(i.p.x) > .59));
+    cover = max(cover, select(.21,.30,abs(i.p.x) > .59));
   } let f = fresnel1(.04, NoV) * select(1.8, 1.0, print); let L = lobe_light(i.uv, n, n, v, .6, NoV);
   var c = t.rgb * L.diffuse * cover + outside_mirror(r, .02 + .5 * cover) * f * sat(L.open * 1.3 + .1);
   if (C.sun > 0) { let l = C.sunDir; let NoL = dot(n, l); if (NoL > 0) { let e = C.sunColor * C.sun * NoL * sun_visible(i.rel, vec3f(0), i.pos.xy); let h = normalize(l + v); c += e * (t.rgb * cover / PI + f * ggx(sat(dot(n, h)), NoL, NoV, .06 + .4 * cover)); } }

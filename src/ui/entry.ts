@@ -14,7 +14,7 @@ export interface EntryEvents { /** what stands on the big sign, else "Start stag
 
 export class EntryForm {
   readonly name = 'entry'; readonly el: HTMLElement; readonly field: Letters;
-  private go: HTMLElement; private quiet = h('button', 'quiet', REMOVE); private rule = h('p', 'rule', h('span', '', '2～16 位汉字、字母或数字'), h('span', '', '仅保存于本机浏览器')); private keys = h('footer', 'hints'); private index = 1;
+  private go: HTMLElement; private quiet = h('button', 'quiet', REMOVE); private rule = h('p', 'rule', h('span', '', '2～16 位汉字、字母或数字'), h('span', '', '昵称同步到前后车牌，仅存本机')); private keys = h('footer', 'hints'); private index = 1;
 
   /** first = in front of the first start, else the form only changes the name; `about` = printed lines: what is driven */
   constructor(private driver: Driver, readonly first: boolean, about: [string, string][], private on: EntryEvents, private typing: boolean, /** takes the runs of this browser out of the table of the world; missing = there are none */ private wipe?: () => Promise<boolean>) {

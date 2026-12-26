@@ -13,7 +13,7 @@ struct OutsideU {
 /** Is p (car space) a place on the car itself? Its own shade is baked. */
 fn on_car(p: vec3f) -> bool {
   let a = abs(p.xy - vec2f(0, .085)); if (a.x > .98 || a.y > 1.97) { return false; } if (p.z > .165) { return true; }
-  let heave = O.heave[select(0u, 1u, p.x > 0) + select(2u, 0u, p.y > 0)]; return p.z > heave + .035 && abs(abs(p.x) - .78) < .115 && abs(abs(p.y) - 1.23) < .34;
+  let heave = O.heave[select(0u, 1u, p.x > 0) + select(2u, 0u, p.y > 0)]; return p.z > heave - .131 && abs(abs(p.x) - .828) < .16 && abs(abs(p.y) - 1.23) < .40;
 }
 
 /** Multiplies the picture. The car itself is left out by its place. */

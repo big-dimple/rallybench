@@ -1,10 +1,10 @@
-/** Build the higher-roof family rally car from the localized master packs.
+/** Build the wide-body rally hatch from the localized master packs.
  * Node >=22.18. Keep the native rig, UVs, all LODs and damage subdivision IDs.
  * Regenerate with python pipeline/car/compact_mpv.py, python pipeline/car/mpv_finish.py, then node pipeline/car/compact_mpv.mjs.
  */
 import fs from 'node:fs';
 import { fitBadge } from './mpv_badge.mjs';
-import { mpvFrame, mpvPoint } from '../../src/world/mpv.ts';
+import { mpvFrame, mpvPoint, HUB_Z, LIFT, TYRE_SCALE } from '../../src/world/mpv.ts';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { MeshoptEncoder } from 'meshoptimizer';
@@ -81,6 +81,12 @@ function remap(node, vb, ib, extra) {
     normals.set(encode(frame.normal(normal), 32767), n);
     tangents.set(encode(frame.tangent(tangent), 127), t);
   }
+  if (extra) {
+    // Reserve space inside the same quantization box for the roof bar and skid plate.
+    max[2]=Math.max(max[2],1.89-LIFT);
+    min[2] = Math.min(.13,min[2]);
+    max[1] = Math.max(2.145,max[1]);
+  }
   node.lo = min;
   node.size = max.map((x, k) => x - min[k]);
   for (const [id, p] of points) for (let k = 0; k < 3; k++) {
@@ -91,6 +97,79 @@ function remap(node, vb, ib, extra) {
     extra.set(bytes.subarray(vb.length));
   }
 }
+// Retain the baked spokes, mud and sidewalls. Thicken the sidewall inside the
+// new tyre radius without moving the contact patch or the suspension pivots.
+function rallyWheels(nodes, vb, ib) {
+  const bytes = new DataView(vb.buffer, vb.byteOffset, vb.byteLength);
+  function rim(r) {
+    const t = Math.max(0, Math.min(1, (r-.205)/.108));
+    return r * (1 - .055*(1-t*t*(3-2*t)));
+  }
+  for (const n of nodes.filter(n=>n.name.startsWith('wheel_'))) {
+    const ids = new Set();
+    for (const d of n.draws) for (const i of ib.subarray(d.first,d.first+d.count)) ids.add(i);
+    // Widen towards the outer arch. Preserve clearance to the strut.
+    const width = 1.47;
+    if (n.pivot[0] < 0) n.lo[0] -= (width-1)*n.size[0];
+    n.size[0] *= width;
+    for (const id of ids) {
+      const at = id*20;
+      const [y,z] = [1,2].map(k=>n.lo[k]+n.size[k]*bytes.getUint16(at+2*k,true)/65535-n.pivot[k]);
+      const r = Math.hypot(y,z), a = r ? y/r : 1, b = r ? z/r : 0;
+      const radial = (rim(r+.00001)-rim(r-.00001))/.00002;
+      const hoop = r ? rim(r)/r : radial;
+      if (radial<=0) throw new Error('Folded sidewall');
+      // Transform the tangent by the surface derivative, the normal by
+      // its inverse transpose. Axial, radial and hoop form an orthogonal basis.
+      function project([x,y,z], normal) {
+        const along = (y*a+z*b)*(normal ? 1/radial : radial);
+        const around = (z*a-y*b)*(normal ? 1/hoop : hoop);
+        return [x*(normal ? 1/width : width),along*a-around*b,along*b+around*a];
+      }
+      const N=unpack(bytes.getInt16(at+8,true)/32767,bytes.getInt16(at+10,true)/32767);
+      const T=unpack(bytes.getInt8(at+12)/127,bytes.getInt8(at+13)/127);
+      encode(project(N,true),32767).forEach((v,k)=>bytes.setInt16(at+8+2*k,v,true));
+      encode(project(T,false),127).forEach((v,k)=>bytes.setInt8(at+12+k,v));
+      for (const k of [1,2]) {
+        const p = n.pivot[k]+hoop*(k===1?y:z);
+        bytes.setUint16(at+k*2,Math.round(65535*(p-n.lo[k])/n.size[k]),true);
+      }
+    }
+  }
+}
+
+// Retire the donor model's separate chrome letters and engine insignia.
+// They are two isolated groups on the tailgate, outside the paint surface.
+// Check all three corners so a changed donor mesh cannot open a body seam.
+function removeTailScripts(node, vb, ib, damage, broken) {
+  const u = new Uint16Array(vb.buffer, vb.byteOffset, vb.byteLength/2);
+  const tags = new Uint8Array(vb.length/20);
+  for (let i=0; i<tags.length; i++) {
+    const coord = k => node.lo[k] + node.size[k]*u[i*10+k]/65535;
+    const x = Math.abs(coord(0)), y = coord(1), z = coord(2);
+    if (x>.250 && x<.408 && y< -1.70 && z>.66 && z<.77) tags[i] = 1;
+  }
+  function compact(indices, first, count) {
+    let end = first;
+    for (let i=first; i<first+count; i+=3) {
+      const a = tags[indices[i]] || 0, b = tags[indices[i+1]] || 0, c = tags[indices[i+2]] || 0;
+      if (a !== b || b !== c) throw new Error('Tail script touches a body seam');
+      if (a) continue;
+      for (let k=0; k<3; k++) indices[end++] = indices[i+k];
+    }
+    indices.fill(0,end,first+count);
+    return end-first;
+  }
+  for (const name of ['body_rest', 'body_far']) {
+    const draw = node.draws.find(d=>d.name===name);
+    const shell = damage.draws.find(d=>d.name===name).parts.find(r=>r[0]===damage.parts.indexOf('body'));
+    const old = draw.count, hurt = shell[2];
+    draw.count = compact(ib,draw.first,draw.count);
+    shell[2] = compact(broken,shell[1],shell[2]);
+    if (old-draw.count !== hurt-shell[2] || old===draw.count) throw new Error('Mismatched tail scripts in '+name);
+  }
+}
+
 const damage = load('hurt');
 const arrays = await damage.all('extra', 'part', 'room', 'room_in', 'ib');
 const {part: parts, extra} = arrays;
@@ -99,21 +178,30 @@ for (const name of ['exterior','cabin']) {
   if (!node || p.entry('vb').stride !== 20) throw new Error('Unexpected body layout in ' + name);
   remap(node, vb, ib, name === 'exterior' ? extra : null);
   if (name==='exterior') {
-    // Remove the four auxiliary lamps, their pod, the mounting cups and rally wing
+    // Remove the four auxiliary lamps, their pod and the mounting cups
     // using the original part map, without re-indexing the fracture mesh.
     const omit = ['pod', 'spoiler', 'aux0', 'aux1', 'aux2', 'aux3'].map(part => damage.meta.parts.indexOf(part));
     if (omit.includes(-1)) throw new Error('Missing exterior part in damage map');
     p.meta.omitParts = omit;
+    removeTailScripts(node, vb, ib, damage.meta, arrays.ib);
     for (const d of node.draws) {
       let end = d.first;
       for (let j=d.first;j<d.first+d.count;j+=3) {
         if (omit.includes(parts[ib[j]]) || d.name.startsWith('stickers')) continue;
         ib[end++]=ib[j]; ib[end++]=ib[j+1]; ib[end++]=ib[j+2];
       }
-      // Keep the old buffer offsets, including other LOD and wheel draws.
+      // Keep the wheel draws intact when compacting the body.
       ib.fill(0,end,d.first+d.count);
       d.count=end-d.first;
     }
+    for (const n of p.meta.nodes.slice(1)) {
+      if(n.name.startsWith('wheel_')){
+        for (let k=1;k<=2;k++) { n.lo[k]=n.pivot[k]+(n.lo[k]-n.pivot[k])*TYRE_SCALE; n.size[k]*=TYRE_SCALE; }
+      }
+      const dz=n.name.startsWith('flap_') ? .13-LIFT : HUB_Z-.325;
+      n.lo[2]+=dz;n.pivot[2]+=dz;
+    }
+    rallyWheels(p.meta.nodes,vb,ib);
     fitBadge(node, vb, ib, damage.meta, arrays, encode);
   }
   await save(name,p,{vb,ib:new Uint8Array(ib.buffer)});

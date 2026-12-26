@@ -1,4 +1,5 @@
 /** The picture side of the game: canvas, renderer and everything that hangs on it. The game and the still pictures of the film both draw through here. */
+import { CAR_NAME } from '../core/vehicleFiles.ts';
 import type { HudState, Settings } from '../types';
 import { DEFAULT_SETTINGS } from '../types';
 import type { Gpu } from '../core/gpu';
@@ -20,12 +21,12 @@ const PARTS: Part[] = [
   { name: 'ground', title: '路面', load: () => import('../render/ground'), cls: 'Ground', weight: 3 },
   { name: 'props', title: '地形', load: () => import('../render/props'), cls: 'Props', weight: 1 },
   { name: 'sun', title: '阳光', load: () => import('../render/sun'), cls: 'Sun', weight: 2, sun: true },
-  { name: 'outside', title: '面包车', load: () => import('../render/outside'), cls: 'Outside', weight: 1 },
+  { name: 'outside', title: CAR_NAME, load: () => import('../render/outside'), cls: 'Outside', weight: 1 },
   { name: 'bits', title: '水雾与烟尘', load: () => import('../render/bits'), cls: 'Bits', weight: 1 },
   { name: 'probes', title: '环境反射', load: () => import('../render/probes'), cls: 'Probes', weight: 1 },
   { name: 'rain', title: '雨滴', load: () => import('../render/windscreen'), cls: 'Windscreen', weight: 1 },
   { name: 'fx', title: '水雾与烟尘', load: () => import('../render/fx'), cls: 'Effects', weight: 1 },
-  { name: 'ghost', title: '面包车', load: () => import('../render/ghost'), cls: 'Ghost', weight: 1 },
+  { name: 'ghost', title: CAR_NAME, load: () => import('../render/ghost'), cls: 'Ghost', weight: 1 },
 ];
 
 /** Pixels of all pictures of the car, the plants and the light, for the progress. */
