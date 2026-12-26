@@ -45,9 +45,9 @@ export function loadPage(mate: LoadMate | null = null): LoadPage {
 // ------------------------------------------------------------------ controls
 export type Keys = [group: string, rows: [what: string, keys: string, pad: string][]];
 const CONTROLS: Keys[] = [
-  ['驾驶操控', [['油门', '↑ / W', 'RT'], ['刹车 / 倒车', '↓ / S', 'LT'], ['转向', '← → / A D', '左摇杆'], ['手刹', 'Space', 'A'], ['升挡 / 降挡', 'E Q / Shift Z', 'RB LB'], ['复位回赛道', 'R', 'Y']]],
+  ['驾驶操控', [['油门', '↑ / W', 'RT'], ['刹车 / 停稳后倒车', '↓ / S', 'LT'], ['转向', '← → / A D', '左摇杆'], ['手刹', 'Space', 'A'], ['升挡 / 降挡', 'E Q / Shift Z', 'RB LB'], ['回到赛道（+5 秒）', 'R', 'Y']]],
   ['视角与显示', [['切换视角', 'C', 'X'], ['向后看', 'V', 'B'], ['转动视角 / 缩放', '鼠标拖拽 / 滚轮', '右摇杆'], ['开关仪表盘', 'H', ''], ['全屏', 'F', '']]],
-  ['赛段', [['暂停', 'Esc / P', 'Menu'], ['重开赛段', 'Enter', 'View']]]];
+  ['赛段', [['暂停', 'Esc / P', 'Menu'], ['重跑（需确认）', 'Enter', 'View']]]];
 /** race = nothing stands still there and nobody starts again: other words, and the keys that only two need (more) */
 export function controlsPage(race = false, more: Keys[1] = []): HTMLElement {
   const body = h('div', more.length ? 'body dense' : 'body', h('header', '', h('h2', '', '按键说明'), h('span', 'th', '键盘'), h('span', 'th', '手柄')));

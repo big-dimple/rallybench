@@ -114,6 +114,7 @@ export interface Settings {
   /** the car of the best run drives along */
   ghost: boolean;
   hud: boolean;
+  guidance: boolean;
   volume: number;
   engineVolume: number;
   effectsVolume: number;
@@ -122,7 +123,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  quality: 'high', maxPixels: 2560, nativeResolution: false, motionBlur: .3, grain: .1, fov: 66, cameraShake: 1, gearbox: 'auto', steeringHelp: .5, units: 'km/h', ghost: true, hud: true, volume: .8, engineVolume: 1, effectsVolume: 1, voiceVolume: 1, talk: 'on', talkKey: 'KeyT', microphone: '',
+  quality: 'high', maxPixels: 2560, nativeResolution: false, motionBlur: .3, grain: .1, fov: 66, cameraShake: 1, gearbox: 'auto', steeringHelp: .5, units: 'km/h', ghost: true, hud: true, guidance: true, volume: .8, engineVolume: 1, effectsVolume: 1, voiceVolume: 1, talk: 'on', talkKey: 'KeyT', microphone: '',
 };
 
 /** Times of a run, seconds. */
@@ -131,6 +132,11 @@ export interface RunResult { time: number; splits: number[]; penalties: number; 
 
 /** What the interface shows; passed every frame. */
 export interface HudState {
+  pauseReason?: 'restart' | 'away';
+  /** Live controls for the launch and recovery hints, never applied to the car. */
+  controls?: Pick<DriveInput, 'throttle' | 'brake' | 'handbrake'>;
+  padDriving?: boolean;
+  stuck?: boolean;
   seat?: 'loading' | 'failed';
   phase: Phase;
   /** only in an online race: the player has opened the menu, the race goes on */

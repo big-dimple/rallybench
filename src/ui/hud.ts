@@ -12,11 +12,12 @@ import type { Place, StageMap } from './map';
 import type { VoiceDesk } from '../net/voice';
 import { RaceLine } from './race';
 import { hint } from './widgets';
+import { drivingTip, plainBend, slowForBend } from './guidance';
 
 const DARK = 10, REV0 = 2000, REV1 = 5200;                                                              // rev bar: 10 plain segments up to the first shift light, then the 10 lights of the dash
 const MAP = 250, WARN = 150;                                                                            // width of the map in 1/100 rem; a pace note's bar is full at this distance in metres
 /** The keys that a new driver has to know. */
-export const driveHints = () => [hint('↑', '油门', 'RT'), hint('↓', '刹车', 'LT'), hint('← →', '转向', '摇杆'), hint('Space', '手刹', 'A'), hint('R', '复位回赛道', 'Y'), hint('C', '切换视角', 'X')];
+export const driveHints = () => [hint('W / ↑', '油门', 'RT'), hint('S / ↓', '刹车', 'LT'), hint('A D / ← →', '转向', '左摇杆'), hint('R', '回到赛道 +5 秒', 'Y'), hint('Esc', '暂停', 'Menu')];
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export class Hud {
@@ -24,6 +25,19 @@ export class Hud {
   units: Units = 'km/h';
   /** the player holds a gamepad: the texts name its buttons */
   pad = false;
+  guidance = true;
+  automatic = true;
+  readonly pauseButton = h('button', 'mouse-pause', h('i'), '暂停');
+  private pauseUntil = 0;
+  private stillSince = -1;
+  private tip = new Txt();
+  private tipBox = h('div', 'drive-tip', this.tip.node);
+  private launch = hint('W / ↑', '按住起步', 'RT');
+  private braking = false;
+  private guided = false;
+  private nBrake = new Txt();
+
+  showPause() { this.pauseUntil = performance.now() + 1500; }
   /** the opponent of an online race */
   race: RaceView | null = null; /** how he is called */ mate = ''; /** talking to him */ voice: VoiceDesk | null = null; /** a search for an opponent that goes on during the drive */ readonly quest = new Txt(); private line2: RaceLine | null = null; private dot: HTMLElement | null = null;
   // time
@@ -43,10 +57,13 @@ export class Hud {
     const pen = txt('penalty', this.pen); this.penOn = new Flag(pen, 'on'); this.bestLine.append('最佳 ', this.best.node); this.split.append(txt('name', this.sName), txt('t', this.sTime), txt('d', this.sDelta));
     const gear = txt('gear', this.gear), rev = h('div', 'rev'); this.shift = new Flag(gear, 'now');
     for (let i = 0; i < 20; i++) { const s = h('i', i < DARK ? '' : i < DARK + 5 ? 'g' : i > DARK + 7 ? 'r' : 'a'); this.segs.push(s); rev.append(s); }
-    this.note.append(this.arrow, txt('grade', this.nGrade), h('div', 'words', txt('text', this.nText), txt('next', this.nNext)), h('div', 'ahead', h('span', 'track', this.bar), txt('dist', this.nDist)));
+    this.note.append(this.arrow, txt('grade', this.nGrade), h('div', 'words', txt('text', this.nText), txt('next', this.nNext), txt('braking', this.nBrake)), h('div', 'ahead', h('span', 'track', this.bar), txt('dist', this.nDist)));
     this.alarm.append(h('div', 'tape'), h('div', 'words', txt('big', this.aText), txt('small', this.aHelp)), h('div', 'tape')); this.start.el.append(h('div','handoff',txt('turn-info',this.turnInfo),txt('turn-title',this.handoff))); this.map.append(this.car, txt('route', this.route), txt('togo', this.togo));
-    this.keys.append(...driveHints()); this.replay.append(h('b', '', '回放'), txt('t', this.rTime), hint('← →', '快进快退', '摇杆'), hint('Space', '暂停', 'A'), hint('C', '切换视角', 'X'), hint('Esc', '成绩单', 'Menu'), txt('rate', this.rRate));
-    this.el.append(h('div', 'shade'), txt('seat-state', this.seat), h('div', 'stage', h('div', 'now', this.time.el, pen), this.split, this.bestLine, txt('quest', this.quest)), this.note, this.map, h('div', 'cluster', rev, gear, h('div', 'v', this.speed.el, txt('unit', this.unit))), this.alarm, this.start.el, this.keys, this.replay);
+    this.pauseButton.type = 'button';
+    this.pauseButton.title = '暂停比赛 (Esc)';
+    this.pauseButton.tabIndex = -1;
+    this.keys.append(this.launch, hint('A D / ← →', '转向', '左摇杆'), hint('S / ↓', '刹车', 'LT'), hint('Esc', '暂停', 'Menu')); this.replay.append(h('b', '', '回放'), txt('t', this.rTime), hint('← →', '快进快退', '摇杆'), hint('Space', '暂停', 'A'), hint('C', '切换视角', 'X'), hint('Esc', '成绩单', 'Menu'), txt('rate', this.rRate));
+    this.el.append(h('div', 'shade'), txt('seat-state', this.seat), h('div', 'stage', h('div', 'now', this.time.el, pen), this.split, this.bestLine, txt('quest', this.quest)), this.note, this.map, h('div', 'cluster', rev, gear, h('div', 'v', this.speed.el, txt('unit', this.unit))), this.alarm, this.start.el, this.keys, this.tipBox, this.pauseButton, this.replay);
   }
 
   setMap(m: StageMap) {
@@ -70,14 +87,22 @@ export class Hud {
   update(s: HudState, rate = 1) {
     const drive = s.phase === 'drive', go = s.phase === 'countdown', end = s.phase === 'finish';
     this.seat.set(s.seat === 'loading' ? '完整座舱加载中，可继续驾驶' : s.seat === 'failed' ? '座舱加载中断，可重新切换视角' : '');
+    const pause = (drive || (go && !s.leg)) && !s.seat && performance.now() < this.pauseUntil;
+    this.pauseButton.classList.toggle('on', pause);
     if (s.phase === 'replay') { const on = performance.now() - this.touched < 5000; this.rOn.set(on); if (on) { this.rTime.set(clock(s.time, 1, true)); this.rRate.set(!rate ? '已暂停' : Math.abs(rate) > 1 ? `${rate < 0 ? '−' : ''}${Math.round(Math.abs(rate))}×` : rate < .9 ? '慢动作' : ''); } return; } this.rOn.set(false); if (this.race) this.duel(this.race, s);
     if (s.time < this.before) this.lineEnd = this.backEnd = -1; this.before = s.time;                     // a new run
     // start: the clock says GO for another second, the first pace note takes its place
-    if (go) this.open = !s.leg && s.countdown <= 1; else if (!drive || s.time > .9) this.open = false; this.start.set(go ? s.countdown : this.open ? 0 : null); this.kOn.set(go && !s.leg);
+    if (go) this.open = !s.leg && s.countdown <= 1; else if (!drive || s.time > .9) this.open = false; this.start.set(go ? s.countdown : this.open ? 0 : null); this.kOn.set(go && !s.leg && this.guidance);
+    const ready = (s.controls?.throttle ?? 0) > .1 && (s.controls?.brake ?? 0) < .1 && (s.controls?.handbrake ?? 0) < .1;
+    if (go && !s.leg) {
+      this.launch.classList.toggle('ready', ready);
+      const label = ready ? '保持油门' : '按住起步';
+      if (this.launch.lastElementChild!.textContent !== label) this.launch.lastElementChild!.textContent = label;
+    }
     const stop = go && (s.leg === 1 || s.leg === 2);
     this.start.el.classList.toggle('stop', stop);
     this.handoff.set(!stop ? '' : s.leg === 1 ? '饭友还在村口，回去接他' : '人齐了，去土菜馆开饭');
-    this.turnInfo.set(stop ? '已自动调头  ·  倒计时后加油门' : '');
+    this.turnInfo.set(stop ? '已自动调头  ·  ' + (ready ? '保持油门' : '按住 ' + (this.pad ? 'RT' : 'W 或 ↑') + ' 起步') : '');
     // time
     this.time.set(Math.min(s.time, 599.9) * 10); this.penOn.set(s.penalties > 0); if (s.penalties > 0) this.pen.set(`+${s.penalties.toFixed(0)} 秒`); this.noBest.set(!s.best); if (s.best) this.best.set(clock(s.best));
     let n = 0; for (let i = 0; i < s.splits.length; i++) if (s.splits[i].time > 0) n++;
@@ -90,7 +115,7 @@ export class Hud {
     this.speed.set(speed(s.speed, this.units)); this.unit.set(unitName(this.units)); this.gear.set(s.gear > 0 ? String(s.gear) : s.gear < 0 ? 'R' : 'N');
     const leds = ledsOn(s.rpm), lit = leds ? DARK + leds : Math.max(0, Math.min(DARK, Math.ceil((s.rpm - REV0) / (REV1 - REV0) * DARK)));
     while (this.lit < lit) this.segs[this.lit++].classList.add('on'); while (this.lit > lit) this.segs[--this.lit].classList.remove('on'); this.shift.set(leds > 8 && s.gear > 0 && s.gear < 6);
-    this.corner(drive && !this.open && !s.wrongWay ? s.note : null);
+    this.corner(drive && !this.open && !s.wrongWay && !s.offRoad ? s.note : null, s.speed);
     // map: the dot moves smoothly, the line behind it grows every 8 metres
     if (this.lastLeg !== s.leg) {
       this.lastLeg = s.leg;
@@ -108,14 +133,40 @@ export class Hud {
     this.togo.set('还剩 ' + distance(s.toGo, this.units));
     // alarm
     if (s.offRoad && drive) { if (this.offSince < 0) this.offSince = s.time; } else this.offSince = -1;
-    const lost = this.offSince >= 0 && s.time - this.offSince > 2.5, back = s.time < this.backEnd; this.aOn.set(drive && (s.wrongWay || lost || back)); const key = this.pad ? 'Y' : 'R'; if (drive && s.wrongWay) { this.aText.set('逆行啦'); this.aHelp.set(`快掉头，或按 ${key} 复位回赛道（+5 秒）`); } else if (lost) { this.aText.set('冲出赛道'); this.aHelp.set(`按 ${key} 复位回赛道（+5 秒）`); } else if (back) { this.aText.set('已复位回赛道'); this.aHelp.set(`+${this.more.toFixed(0)} 秒`); }
+    const lost = this.offSince >= 0 && (s.time - this.offSince > (this.guidance ? 1.15 : 2.5) || s.stuck);
+    const back = s.time < this.backEnd, key = this.pad ? 'Y' : 'R';
+    const alarm = drive && (s.wrongWay || lost || back);
+    this.aOn.set(alarm);
+    if (drive && s.wrongWay) {
+      this.aText.set('方向反了');
+      this.aHelp.set(`掉头继续，或按 ${key} 回到赛道（+5 秒）`);
+    } else if (lost) {
+      this.aText.set(s.stuck ? '车卡住了' : '驶离赛道');
+      this.aHelp.set(`沿路肩开回来，或按 ${key} 复位（+5 秒）`);
+    } else if (back) {
+      this.aText.set('已回到赛道');
+      this.aHelp.set(`罚时 +${this.more.toFixed(0)} 秒` + (s.speed < 1 && this.guidance ? '  ·  按住 ' + (this.pad ? 'RT' : 'W 或 ↑') + ' 起步' : ''));
+    }
+    if (!drive || s.speed > .65) this.stillSince = -1;
+    else if (this.stillSince < 0 || this.stillSince > s.time) this.stillSince = s.time;
+    const still = this.stillSince < 0 ? 0 : s.time - this.stillSince;
+    this.tip.set(!alarm && this.guidance && !s.seat ? drivingTip(s, still, this.pad, this.automatic) : '');
+    this.el.classList.toggle('recovering', alarm);
   }
 
-  private corner(q: HudState['note']) {
-    this.nOn.set(!!q); if (!q) return;
-    if (q.text !== this.text) { this.text = q.text; const [now, next] = q.text.split(/\s+接\s+/); this.nText.set(upper(now)); this.nNext.set(next ? '接 ' + next : ''); }
+  private corner(q: HudState['note'], speed: number) {
+    this.nOn.set(!!q);
+    if (!q) { this.braking = false; return; }
+    if (q.text !== this.text || this.guidance !== this.guided) {
+      this.text = q.text; this.guided = this.guidance; this.braking = false;
+      const [now, next] = (this.guidance ? plainBend(q.text) : q.text).split(/\s+接\s+/);
+      this.nText.set(upper(now)); this.nNext.set(next ? '接 ' + next : '');
+      this.note.classList.toggle('guided', this.guidance);
+    }
+    this.braking = this.guidance && slowForBend(q, speed, this.braking);
+    this.nBrake.set(this.braking ? '入弯前减速' : '');
     if (q.grade !== this.drawn) { this.drawn = q.grade; this.arrow.innerHTML = bend(q.grade); this.nGrade.set(q.grade > 1 ? String(q.grade) : ''); this.nPlain.set(q.grade <= 1); this.nTight.set(q.grade === 1 || q.grade === 2); }
-    this.nLeft.set(q.side < 0); this.nDist.set(q.distance > 5 ? Math.round(q.distance / 10) * 10 + ' 米' : '');
+    this.nLeft.set(q.side < 0); this.nDist.set(q.distance > 5 ? Math.round(q.distance / 10) * 10 + ' 米' : this.guidance && q.grade ? '入弯' : '');
     const b = Math.round(Math.min(1, q.distance / WARN) * 160) / 160; if (b !== this.lastBar) { this.lastBar = b; this.bar.style.transform = `scaleX(${b})`; }
   }
 }

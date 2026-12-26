@@ -143,8 +143,8 @@ export class Game {
   demo(s = START) { this.line(COUNT); this.auto = true; if (s > START) { this.count = 0; this.phase = 'drive'; this.put(s, this.ai.plan.offset(s), this.ai.plan.speed(s)); this.clock = 0; this.nextSplit = SPLITS.filter(q => q * this.track.length < s).length; } this.update(0); }
   /** The car stands in the wood behind the menu. */
   toMenu() { this.phase = 'menu'; this.auto = this.held = false; this.ghost = null; this.clear(); this.body.body.mend(); this.count = 0; this.put(MENU.s, this.mate ? ROOM.d : MENU.d, 0); }
-  pause() { if (this.mate) { this.held = this.phase === 'drive' || this.phase === 'countdown'; this.input.clear(); return; } if (this.phase === 'drive' || this.phase === 'countdown') { this.before = this.phase; this.phase = 'pause'; this.input.clear(); } }
-  resume() { this.held = false; if (this.phase === 'pause') { this.phase = this.before; this.input.clear(); } }
+  pause(reason?: HudState['pauseReason']) { if (this.mate) { this.held = this.phase === 'drive' || this.phase === 'countdown'; this.input.clear(); return; } if (this.phase === 'drive' || this.phase === 'countdown') { this.hud.pauseReason = reason; this.before = this.phase; this.phase = 'pause'; this.input.clear(); } }
+  resume() { this.hud.pauseReason = undefined; this.held = false; if (this.phase === 'pause') { this.phase = this.before; this.input.clear(); } }
   /** Watch the last run. */
   replay() { if (this.tape.n < 30) return; this.director.plan(this.tape, this.t0, this.last); this.phase = 'replay'; this.playT = this.director.first; this.playRate = 1; this.evAt = this.brAt = 0; this.broken.fill(0); this.watch = 'trackside'; this.ghost = null; this.cams.jump(); this.input.clear(); }
   /** Back to the time card. */
@@ -172,7 +172,7 @@ export class Game {
   get flow() { return this.phase === 'replay' ? Math.min(1, Math.abs(this.playRate)) : 1; }
 
   private fine(sec: number) { this.pen += sec; }
-  private clear() { this.leg = 0; this.turns.length = 0; this.clock = 0; this.pen = 0; this.totals = []; this.nextSplit = 0; this.top = 0; this.counting = false; this.tape.clear(); this.hurt.clear(); this.tick = 0; this.wrong = this.out = this.flip = this.stuck = this.rest = this.rocking = 0; this.noteAt = 0; const h = this.hud; h.splits = []; h.result = null; h.wrongWay = h.offRoad = false; h.note = null; h.penalties = 0; h.time = 0; }
+  private clear() { this.leg = 0; this.turns.length = 0; this.clock = 0; this.pen = 0; this.totals = []; this.nextSplit = 0; this.top = 0; this.counting = false; this.tape.clear(); this.hurt.clear(); this.tick = 0; this.wrong = this.out = this.flip = this.stuck = this.rest = this.rocking = 0; this.noteAt = 0; const h = this.hud; h.pauseReason = undefined; h.splits = []; h.result = null; h.wrongWay = h.offRoad = false; h.note = null; h.penalties = 0; h.time = 0; }
   private line(count: number, tour = false) {
     if (this.tour !== tour) this.best = this.keep ? loadBest(tour) : null;
     this.tour = tour;
@@ -193,10 +193,10 @@ export class Game {
 
   private commands() {
     const A = this.input.actions, ph = this.phase; if (!A.size) return;
-    if (A.has('away')) this.pause(); if (A.has('pause')) { if (ph === 'replay') this.endReplay(); else if (ph === 'pause' || this.held) this.resume(); else this.pause(); }
+    if (A.has('away')) { this.pause('away'); return; } if (A.has('pause')) { if (ph === 'replay') this.endReplay(); else if (ph === 'pause' || this.held) this.resume(); else this.pause(); return; }
     if (A.has('camera')) { if (ph === 'replay') this.watch = WATCH[(WATCH.indexOf(this.watch) + 1) % WATCH.length]; else if (ph === 'drive' || ph === 'countdown') { this.intro = false; if (this.camera === 'chase' && !this.cams.far) this.cams.far = true; else { this.cams.far = false; this.camera = CYCLE[(CYCLE.indexOf(this.camera) + 1) % CYCLE.length]; } } }
     if (A.has('camera') && (ph === 'replay' ? this.watch === 'cockpit' : (ph === 'drive' || ph === 'countdown') && this.camera === 'cockpit')) this.requestSeat();
-    if (A.has('restart') && !this.mate && (ph === 'drive' || ph === 'countdown')) this.restart(); else if (A.has('reset') && ph === 'drive') this.reset();
+    if (A.has('restart') && !this.mate && (ph === 'drive' || ph === 'countdown')) this.pause('restart'); else if (A.has('reset') && ph === 'drive') this.reset();
   }
 
   /** What the person does and how it is to be understood, rounded like in the record. */
@@ -286,6 +286,9 @@ export class Game {
   // ---------------------------------------------------------------- interface
   private show() {
     this.damage.t = this.phase === 'replay' ? this.playT : this.tick / 480; const h = this.hud, c = this.car, replay = this.phase === 'replay'; if (this.phase === 'countdown' && this.count <= 0 && h.countdown <= 0) this.phase = 'drive'; h.phase = this.phase; h.held = this.held; h.countdown = this.count; h.time = replay ? this.raceTime(this.playT) : this.clock; h.speed = Math.abs(c.speed); h.gear = c.gear; h.rpm = c.rpm; h.progress = clamp(c.s / this.track.length, 0, 1); h.leg = this.tour && this.phase !== 'menu' ? (replay ? this.legAt(this.playT) : this.leg) : undefined;
+    h.controls = this.input.drive;
+    h.padDriving = this.input.padDriving;
+    h.stuck = this.stuck > .9 || this.rocking > 1.4 || this.flip > .35;
     const left = h.leg === 1 ? c.s - START : FINISH - c.s;
     h.toGo = h.leg === undefined ? Math.max(0, left) : (LEGS.length - 1 - h.leg) * LEG + clamp(left, 0, LEG); h.penalties = this.pen; h.fps = this.fps; this.note(c, h);
     const at = this.phase === 'pause' ? this.before : this.phase; if ((at === 'drive' || (at === 'countdown' && this.count <= 0)) && this.best?.ghost && !this.auto) { this.ghost = this.clock < this.best.ghost.seconds ? this.ghostCar : null; if (this.ghost) { this.best.ghost.at(this.clock, this.ghost); this.ghostShow = sst(4.5, 11, hypot(this.ghost.x - c.x, this.ghost.y - c.y)); } } else this.ghost = null;

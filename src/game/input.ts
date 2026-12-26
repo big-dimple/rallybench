@@ -16,6 +16,10 @@ const HOLD = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'
 export class Input {
   private wheel = new Wheel();
   private focused = true;
+  /** Activity, not merely a connected pad, determines the prompts. */
+  padDriving = false;
+  private activePad = -1;
+  private pads = new Map<number, { held: Set<number>; pressed: boolean[] }>();
   readonly drive: DriveInput = newInput();
   /** true while a stick or trigger is in use */
   analogSteer = false; analogPedals = false;
@@ -28,7 +32,7 @@ export class Input {
   /** the right stick pressed is the button to talk to the other driver (src/ui/voice.ts), not to look back */
   talks = false;
   /** keys that are held, the last one pressed at the end; keys that went down since the last picture: a tap between two pictures counts for one */
-  private down = new Set<string>(); private fresh = new Set<string>(); private pad: boolean[] = []; private drag = false; private idle = 9; private mx = 0; private my = 0; private off: (() => void)[] = []; private queue: Action[] = []; private rumbleT = 0;
+  private down = new Set<string>(); private fresh = new Set<string>(); private drag = false; private idle = 9; private mx = 0; private my = 0; private off: (() => void)[] = []; private queue: Action[] = []; private rumbleT = 0;
 
   /** Listen to a page. `area` = element in which the mouse turns the view. */
   attach(win: Window = window, area: HTMLElement | null = null) {
@@ -37,13 +41,20 @@ export class Input {
       // Cmd and Alt lie beside the space bar and are hit by mistake: with an arrow they would leave the page, with S open a window. So the keys for driving stay with the game; all others belong to the browser then
       const hold = HOLD.has(e.code); if (!this.enabled || (!hold && (e.metaKey || e.altKey)) || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName ?? '')) return; if (hold || KEYS[e.code] || (EAT.has(e.code) && !e.ctrlKey)) e.preventDefault();
       // a repeated key is still held: it was pressed before the game listened, or before the window lost the focus
+      if (hold) this.activePad = -1;
       this.down.add(e.code); if (e.repeat) return; this.fresh.add(e.code); const a = KEYS[e.code]; if (a) this.queue.push(a);
     });
     // macOS says nothing about keys that are let go while Cmd is down: better none is held then than one for ever
     on(win, 'keyup', (e: KeyboardEvent) => { this.down.delete(e.code); if (e.key === 'Meta') this.down.clear(); }); on(win, 'blur', () => { this.down.clear(); this.fresh.clear(); this.drag = false; }); if (win.document) on(win.document, 'visibilitychange', () => { if (win.document.hidden) this.queue.push('away'); });
-    on(win, 'blur', () => { this.focused = false; if (this.wheel.active) this.queue.push('away'); this.wheel.reset(); });
+    on(win, 'blur', () => { this.focused = false; if (this.enabled) this.queue.push('away'); this.wheel.reset(); });
     on(win, 'focus', () => { this.focused = true; });
     on(win, 'gamepaddisconnected', (e: GamepadEvent) => {
+      this.pads.delete(e.gamepad.index);
+      if (this.activePad === e.gamepad.index) {
+        this.activePad = -1;
+        this.padDriving = false;
+        if (this.enabled) this.queue.push('away');
+      }
       if (this.wheel.active && calibrated(e.gamepad)) { this.wheel.reset(); this.queue.push('away'); }
     });
     if (area) { on(area, 'pointerdown', (e: PointerEvent) => { if (this.enabled) { this.drag = true; area.setPointerCapture?.(e.pointerId); } }); on(area, 'pointerup', (e: PointerEvent) => { if (!e.buttons) this.drag = false; }); on(area, 'pointercancel', () => { this.drag = false; }); on(area, 'pointermove', (e: PointerEvent) => { if (this.drag) { this.mx += e.movementX; this.my += e.movementY; } }); on(area, 'contextmenu', (e: Event) => e.preventDefault()); on(area, 'wheel', (e: WheelEvent) => { if (this.enabled) this.look.zoom = clamp(this.look.zoom * Math.exp(e.deltaY * .0012), .45, 1.5); }, { passive: true }); }
@@ -61,12 +72,27 @@ export class Input {
     let steer = this.enabled ? this.side() : 0, gas = this.enabled && this.has('ArrowUp', 'KeyW') ? 1 : 0, brake = this.enabled && this.has('ArrowDown', 'KeyS') ? 1 : 0, hand = this.enabled && this.has('Space') ? 1 : 0, lx = (this.has('KeyL') ? 1 : 0) - (this.has('KeyJ') ? 1 : 0), ly = (this.has('KeyI') ? 1 : 0) - (this.has('KeyK') ? 1 : 0), back = this.has('KeyV', 'KeyB'); this.fresh.clear();
     const pads = this.enabled && typeof navigator !== 'undefined' ? navigator.getGamepads?.() ?? [] : [];
     const armed = this.wheel.active, wheel = this.focused && this.enabled ? this.wheel.poll(pads) : null;
-    if (!this.enabled) this.wheel.reset();
+    this.padDriving = false;
+    if (!this.enabled) { this.wheel.reset(); this.pads.clear(); }
     if (armed && this.enabled && !wheel) this.actions.add('away');
     for (const g of pads) {
       if (!g || !g.connected || calibrated(g)) continue; const dead = (x: number, z: number) => Math.abs(x) < z ? 0 : (x - Math.sign(x) * z) / (1 - z), b = (i: number) => g.buttons[i]?.value ?? 0, x = dead(g.axes[0] ?? 0, .06), rt = dead(b(7), .03), lt = dead(b(6), .03);
-      if (Math.abs(x) > Math.abs(steer)) { steer = clamp(x, -1, 1); this.analogSteer = true; } if (b(14) > .5) steer = -1; if (b(15) > .5) steer = 1; if (rt > gas) { gas = rt; this.analogPedals = true; } if (lt > brake) { brake = lt; this.analogPedals = true; } hand = Math.max(hand, b(0)); const rx = dead(g.axes[2] ?? 0, .15), ry = dead(g.axes[3] ?? 0, .15); if ((rx || ry) && g.mapping === 'standard') { lx = rx; ly = -ry; } if (b(1) > .5 || (b(11) > .5 && !this.talks)) back = true;
-      for (const k in PAD) { const i = +k, p = b(i) > .5; if (p && !this.pad[i]) this.actions.add(PAD[i]); this.pad[i] = p; }
+      // The button that closed a menu must be released before it can brake,
+      // reset or pause. Triggers can already be held to launch the car.
+      let pad = this.pads.get(g.index);
+      if (!pad) {
+        const held = new Set([0, 1, 2, 3, 8, 9].filter(i => b(i) > .5));
+        this.pads.set(g.index, pad = { held, pressed: [] });
+      }
+      const { held, pressed } = pad;
+      for (const i of held) if (b(i) < .25) held.delete(i);
+      const button = (i: number) => held.has(i) ? 0 : b(i);
+      if (Math.abs(x) > .14 || rt > .08 || lt > .08 || g.buttons.some(v => v.pressed)) {
+        this.padDriving = true;
+        this.activePad = g.index;
+      }
+      if (Math.abs(x) > Math.abs(steer)) { steer = clamp(x, -1, 1); this.analogSteer = true; } if (b(14) > .5) steer = -1; if (b(15) > .5) steer = 1; if (rt > gas) { gas = rt; this.analogPedals = true; } if (lt > brake) { brake = lt; this.analogPedals = true; } hand = Math.max(hand, button(0)); const rx = dead(g.axes[2] ?? 0, .15), ry = dead(g.axes[3] ?? 0, .15); if ((rx || ry) && g.mapping === 'standard') { lx = rx; ly = -ry; } if (button(1) > .5 || (b(11) > .5 && !this.talks)) back = true;
+      for (const k in PAD) { const i = +k, p = button(i) > .5; if (p && !pressed[i]) this.actions.add(PAD[i]); pressed[i] = p; }
     }
     if (wheel) {
       // Invert the driver's stick curve so the calibrated rim maps linearly to the driver's demand.
