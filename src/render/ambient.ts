@@ -1,4 +1,6 @@
 /** Textures and numbers for ambient.wgsl: light volume of the forest, light on the ground, sky, openness; the same once more for the evening of the last part of the stage. Made by pipeline/light. */
+import { lightLayers } from './lightLayers';
+import { mobileLighting } from './shared';
 import type { Gpu } from '../core/gpu';
 import type { Loader } from '../core/loader';
 import type { Textures } from '../core/textures';
@@ -10,7 +12,17 @@ export interface Ambient { params: GPUBuffer; numbers: Float32Array; volume: GPU
 /** Several pictures of the same height side by side (volumes) or of the same width under each other (flat pictures) in one texture. */
 function upload(d: GPUDevice, dimension: GPUTextureDimension, format: GPUTextureFormat, bytes: number, label: string, parts: { size: number[]; data: ArrayBufferView }[]) {
   const along = dimension === '3d' ? 0 : 1, size = [...parts[0].size], at = [0, 0, 0]; size[along] = parts.reduce((n, p) => n + p.size[along], 0);
-  const t = d.createTexture({ size, format, dimension, usage: 6, label }); for (const p of parts) { d.queue.writeTexture({ texture: t, origin: at }, p.data as unknown as BufferSource, { bytesPerRow: p.size[0] * bytes, rowsPerImage: p.size[1] }, p.size); at[along] += p.size[along]; } return t;
+  const layered = mobileLighting && dimension === '3d';
+  const t = d.createTexture({
+    size, label, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    format: layered ? 'rgba8unorm' : format, dimension: layered ? '2d' : dimension,
+  });
+  for (const p of parts) {
+    const data = layered ? lightLayers(p.data as Uint32Array) : p.data;
+    d.queue.writeTexture({ texture: t, origin: at }, data as unknown as BufferSource, { bytesPerRow: p.size[0] * bytes, rowsPerImage: p.size[1] }, p.size);
+    at[along] += p.size[along];
+  }
+  return t;
 }
 
 /** What lies behind the evening's part of the volume (s < 1040) and can still be seen from it: `n` places of the closed volume from `from` on, as dark as the evening sky is against the closed one (f per colour, .125 ... .25). */

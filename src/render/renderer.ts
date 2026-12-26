@@ -12,7 +12,7 @@ import { Scatter, type ViewOptions } from './scatter';
 import { loadAmbient, type Ambient } from './ambient';
 import { CarLayer } from './cabin';
 import { FilmPost, HERO, OUTSIDE } from './post/film';
-import { SHARED } from './shared';
+import { mobileLighting, SHARED } from './shared';
 import type { FrameInput, ViewTarget, WorldPart, WorldView } from './parts';
 import passCode from './wgsl/passes.wgsl?raw';
 import taaCode from './wgsl/taa.wgsl?raw';
@@ -45,8 +45,8 @@ export class Renderer {
   readonly aroundLayout: GPUBindGroupLayout; readonly aroundNone: GPUBindGroup;
 
   constructor(readonly gpu: Gpu) {
-    const d = gpu.device, { tex, smp, uni } = entry; this.textures = new Textures(gpu); this.timer = new Timer(gpu);
-    this.frameLayout = layoutOf(gpu, 'frame', [uni(0), uni(1, true, 7, VIEW_BYTES), smp(2), smp(3), smp(4, 'comparison'), tex(5), tex(6, 'depth', '2d-array'), uni(7), tex(8, 'float', '3d'), tex(9), uni(10), tex(11, 'float', '3d'), tex(12), tex(13), tex(14), tex(15)]);
+    const d = gpu.device, { tex, smp, uni } = entry; this.textures = new Textures(gpu, mobileLighting); this.timer = new Timer(gpu);
+    this.frameLayout = layoutOf(gpu, 'frame', [uni(0), uni(1, true, 7, VIEW_BYTES), smp(2), smp(3), smp(4, 'comparison'), tex(5), tex(6, 'depth', '2d-array'), uni(7), tex(8, 'float', '3d'), tex(9), uni(10), tex(11, 'float', mobileLighting ? '2d-array' : '3d'), tex(12), tex(13), tex(14), tex(15)]);
     this.frameBuf = d.createBuffer({ size: FRAME_BYTES, usage: 72, label: 'frame' }); this.viewBuf = d.createBuffer({ size: VIEW_BYTES * SLOTS, usage: 72, label: 'views' }); this.sunBuf = d.createBuffer({ size: SUN_BYTES, usage: 72, label: 'sun' }); if (WIDE) this.rivalBuf = d.createBuffer({ size: FRAME_BYTES, usage: 72, label: 'frame, car of the opponent' });
     this.samplers = [d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }), d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 }), d.createSampler({ compare: 'greater-equal', magFilter: 'linear', minFilter: 'linear' })];
     this.noise = blueNoise(gpu); this.sunMap = target(d, { w: 16, h: 16, layers: 2, format: DEPTH, label: 'sun map' });
@@ -63,10 +63,10 @@ export class Renderer {
     this.car = new CarLayer(this); this.parts.unshift(this.car.part());
   }
 
-  async load(loader: Loader) { this.film = await FilmPost.create(this.gpu.device, loader.base, this.gpu.canvasFormat).catch(e => { console.warn('no film look:', String(e)); return null; }); this.ambient = await loadAmbient(this.gpu, loader, this.textures); this.bindFrame(); await Promise.all([this.scatter.load(loader, this.textures).catch(e => console.warn('no plants yet:', String(e))), this.car.load(loader)]); }
+  async load(loader: Loader) { if (!this.mobilePicture) this.film = await FilmPost.create(this.gpu.device, loader.base, this.gpu.canvasFormat).catch(e => { console.warn('no film look:', String(e)); return null; }); this.ambient = await loadAmbient(this.gpu, loader, this.textures); this.bindFrame(); await Promise.all([this.scatter.load(loader, this.textures).catch(e => console.warn('no plants yet:', String(e))), this.car.load(loader)]); }
   bindFrame() {
     const a = this.ambient, v = (t: GPUTexture, dimension?: GPUTextureViewDimension) => t.createView(dimension ? { dimension } : {});
-    const frame = (label: string, buffer: GPUBuffer) => this.gpu.device.createBindGroup({ layout: this.frameLayout, label, entries: [{ binding: 0, resource: { buffer } }, { binding: 1, resource: { buffer: this.viewBuf, size: VIEW_BYTES } }, { binding: 2, resource: this.samplers[0] }, { binding: 3, resource: this.samplers[1] }, { binding: 4, resource: this.samplers[2] }, { binding: 5, resource: v(this.noise) }, { binding: 6, resource: v(this.sunMap, '2d-array') }, { binding: 7, resource: { buffer: this.sunBuf } }, { binding: 8, resource: v(this.sunBaked.volume, '3d') }, { binding: 9, resource: v(this.sunBaked.ground) }, { binding: 15, resource: v(this.sunBaked.height) }, { binding: 10, resource: { buffer: a.params } }, { binding: 11, resource: v(a.volume) }, { binding: 12, resource: v(a.open) }, { binding: 13, resource: v(a.sky) }, { binding: 14, resource: v(a.ground) }] });
+    const frame = (label: string, buffer: GPUBuffer) => this.gpu.device.createBindGroup({ layout: this.frameLayout, label, entries: [{ binding: 0, resource: { buffer } }, { binding: 1, resource: { buffer: this.viewBuf, size: VIEW_BYTES } }, { binding: 2, resource: this.samplers[0] }, { binding: 3, resource: this.samplers[1] }, { binding: 4, resource: this.samplers[2] }, { binding: 5, resource: v(this.noise) }, { binding: 6, resource: v(this.sunMap, '2d-array') }, { binding: 7, resource: { buffer: this.sunBuf } }, { binding: 8, resource: v(this.sunBaked.volume, '3d') }, { binding: 9, resource: v(this.sunBaked.ground) }, { binding: 15, resource: v(this.sunBaked.height) }, { binding: 10, resource: { buffer: a.params } }, { binding: 11, resource: v(a.volume, mobileLighting ? '2d-array' : '3d') }, { binding: 12, resource: v(a.open) }, { binding: 13, resource: v(a.sky) }, { binding: 14, resource: v(a.ground) }] });
     this.group = frame('frame', this.frameBuf); if (this.rivalBuf) this.rival = frame('frame, car of the opponent', this.rivalBuf);
   }
 
@@ -81,7 +81,9 @@ export class Renderer {
   prepare(i: FrameInput) {
     this.input = i; if (i.cut) this.reset = true; const r = i.rival; this.his = WIDE && r && r.show > .01 ? { ...i, car: r.car, state: r.state, events: r.events, damage: r.damage, speed: r.state.speed, sd: r.sd, cockpit: false, ghost: null, rival: null, past: r.past, others: null, cut: !!i.cut || r.jumped } : null;
     const f = this.frameData, q = this.gpu.queue, n = this.frame++, j = n % 16 + 1, jx = halton(j, 2) - .5, jy = halton(j, 3) - .5, c = i.car, lit = burning(i.damage, this.lit);
-    f.set([...i.sunDir, i.sun, ...i.sunColor, i.sky, c[12], c[13], c[14], i.time, c[0], c[1], c[2], i.rain, c[4], c[5], c[6], 1, c[8], c[9], c[10], i.fog, ...i.road, ...i.wind, 0, i.sd[0], i.sd[1], i.speed, i.dt, (i.lamps?.head ?? 0) * lit[0], (i.lamps?.aux ?? 0) * lit[1], (i.state?.brake ?? 0) > .04 ? lit[2] : 0, (i.lamps?.tail ?? 0) * lit[2]]); this.frameU32[31] = n; if (this.rivalBuf) this.two(i, f); q.writeBuffer(this.frameBuf, 0, f);
+    f.set([...i.sunDir, i.sun, ...i.sunColor, i.sky, c[12], c[13], c[14], i.time, c[0], c[1], c[2], i.rain, c[4], c[5], c[6], 1, c[8], c[9], c[10], i.fog, ...i.road, ...i.wind, 0, i.sd[0], i.sd[1], i.speed, i.dt, (i.lamps?.head ?? 0) * lit[0], (i.lamps?.aux ?? 0) * lit[1], (i.state?.brake ?? 0) > .04 ? lit[2] : 0, (i.lamps?.tail ?? 0) * lit[2]]); this.frameU32[31] = n; if (this.rivalBuf) this.two(i, f);
+    f[51] = this.simpleLight ? 1 : 0;
+    q.writeBuffer(this.frameBuf, 0, f);
     const v = this.main.data; for (const p of this.parts) p.prepare?.(i); v.set(i.camera, { tanX: i.tanX, tanY: i.tanY, near: i.near ?? .08 }, this.rw, this.rh, jx, jy, 0, i.lodScale); if (v.jumped) this.reset = true; this.writeView(this.main.slot);
     if (this.ambient.haze !== (i.haze ?? .8)) { this.ambient.haze = i.haze ?? .8; q.writeBuffer(this.ambient.params, 7 * 16 + 12, new Float32Array([this.ambient.haze])); }
   }
@@ -166,17 +168,15 @@ export class Renderer {
     done();
   }
   mobilePicture = false;
+  simpleLight = false;
   worldOnly = false;
   directWorld = false;
   recoverPicture() {
-    // Preserve the cockpit if the film pass alone was responsible. If
-    // compositing is affected, keep the antialiased world and its fog. Only
-    // fall back to the raw colour buffer if even that picture is white.
-    if (this.worldOnly) this.directWorld = true;
-    else if (!this.useFilm || !this.film) {
-      this.worldOnly = true;
-      this.car.options.hull = false;
-    }
+    // First try independent lighting with the full car and windshield.
+    // Drop the composite, then temporal passes, only on repeated failures.
+    if (!this.simpleLight) this.simpleLight = true;
+    else if (!this.worldOnly) this.worldOnly = true;
+    else this.directWorld = true;
     this.useFilm = false;
     this.reset = true;
   }

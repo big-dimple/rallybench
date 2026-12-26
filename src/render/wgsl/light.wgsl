@@ -4,8 +4,8 @@
     Against ambient_eval(): mean .3 % brighter, single directions 3 % off, colour the same within 1 % (without the tint: 5 % too yellow from above). */
 struct Soft { e: vec3f, g: vec4f, tint: vec2f }
 fn soft_read(p: vec3f) -> Soft {
-  let g = textureSampleLevel(ambientVolume, linearClamp, p + vec3f(0, 0, A.s.z * 7), 0.0).rgb; let w = textureSampleLevel(ambientVolume, linearClamp, p + vec3f(0, 0, A.s.z * 8), 0.0).rgb;
-  return Soft(textureSampleLevel(ambientVolume, linearClamp, p + vec3f(0, 0, A.s.z * 6), 0.0).rgb, vec4f(g, w.x) * 4 - 2, w.yz - .5);
+  let g = volume_sample(p + vec3f(0, 0, A.s.z * 7)); let w = volume_sample(p + vec3f(0, 0, A.s.z * 8));
+  return Soft(volume_sample(p + vec3f(0, 0, A.s.z * 6)), vec4f(g, w.x) * 4 - 2, w.yz - .5);
 }
 /** The same place as in ambient_fetch(). */
 fn soft_fetch(sd: vec2f, height: f32) -> Soft {

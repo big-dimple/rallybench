@@ -26,14 +26,16 @@ struct FsOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
 /** Simple picture for tests, until the film look is in place. */
 @fragment fn show(i: FsOut) -> @location(0) vec4f { let c = textureSampleLevel(color, linearClamp, i.uv, 0).rgb * 2.0; let x = (c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14); let k = clamp(x, vec3f(0), vec3f(1)); return vec4f(select(1.055 * pow(k, vec3f(1 / 2.4)) - .055, k * 12.92, k <= vec3f(.0031308)), 1); }
 
-// A bounded, single-pass alternative when a phone's film pass clips
-// the entire frame. No 3-D LUT, compute metering, bloom or history reads.
+// Fixed exposure and the same fitted ACES transform as Sun. A single
+// presentation pass with no history, metering, bloom or 3D colour LUT.
 @fragment fn mobile_picture(i: FsOut) -> @location(0) vec4f {
   let rgb = textureSampleLevel(color, linearClamp, i.uv, 0).rgb;
   let valid = (bitcast<vec3u>(rgb) & vec3u(0x7f800000u)) != vec3u(0x7f800000u);
-  let c = clamp(select(vec3f(0), rgb, valid), vec3f(0), vec3f(16)) * vec3f(2.12,2.02,1.91);
-  let mapped = (c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14);
-  let y = dot(mapped, vec3f(.2126,.7152,.0722));
-  let k = clamp(mix(vec3f(y),mapped,1.09),vec3f(0),vec3f(1));
-  return vec4f(select(1.055 * pow(k,vec3f(1./2.4)) - .055, k*12.92, k <= vec3f(.0031308)),1);
+  let scene = clamp(select(vec3f(0),rgb,valid),vec3f(0),vec3f(16));
+  let toACES = mat3x3f(.59719,.07600,.02840, .35458,.90834,.13383, .04823,.01566,.83777);
+  let fromACES = mat3x3f(1.60475,-.10208,-.00327, -.53108,1.10813,-.07276, -.07367,-.00605,1.07602);
+  let c = toACES * (scene * vec3f(5.55,5.35,5.12));
+  let mapped = fromACES * ((c*(c+.0245786)-.000090537)/(c*(.983729*c+.432951)+.238081));
+  let k = clamp(mapped,vec3f(0),vec3f(1));
+  return vec4f(select(1.055*pow(k,vec3f(1./2.4))-.055,k*12.92,k <= vec3f(.0031308)),1);
 }

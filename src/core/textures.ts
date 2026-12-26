@@ -90,9 +90,53 @@ export interface TextureOptions { kind: Kind; /** false = one level only */ mips
 
 export class Textures {
   private mipPipe: GPUComputePipeline; private bcPipe: GPUComputePipeline; private modes: Record<string, GPUBuffer> = {}; bytes = 0;
-  constructor(private gpu: Gpu) {
+  constructor(private gpu: Gpu, private mobile = false) {
     const d = gpu.device; this.mipPipe = d.createComputePipeline({ layout: 'auto', compute: { module: shader(d, MIP, 'mip') }, label: 'mip' }); this.bcPipe = d.createComputePipeline({ layout: 'auto', compute: { module: shader(d, BC, 'bc') }, label: 'bc' });
     for (const [k, v] of [['data', 0], ['gray', 0], ['color', 1], ['normal', 2]] as const) { const b = d.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); d.queue.writeBuffer(b, 0, new Uint32Array([v, 0, 0, 0])); this.modes[k] = b; }
+  }
+
+  private rasterPipes = new Map<GPUTextureFormat, GPURenderPipeline>();
+  private rasterSampler?: GPUSampler;
+
+  // A render pass between ordinary 2D views works on mobile without storage
+  // image writes or a second full-size copy. Colour views handle sRGB, while
+  // packed masks and tangent-space normals stay linear.
+  private rasterMips(texture: GPUTexture, layer: number) {
+    if (texture.mipLevelCount <= 1) return;
+    const d = this.gpu.device, format = texture.format;
+    let pipeline = this.rasterPipes.get(format);
+    if (!pipeline) {
+      const module = shader(d, `
+        @group(0) @binding(0) var image: texture_2d<f32>;
+        @group(0) @binding(1) var bilinear: sampler;
+        struct Vertex { @builtin(position) pos:vec4f, @location(0) uv:vec2f }
+        @vertex fn vs(@builtin(vertex_index) i:u32) -> Vertex {
+          let uv = vec2f(f32((i<<1u)&2u),f32(i&2u));
+          return Vertex(vec4f(uv*vec2f(2,-2)+vec2f(-1,1),0,1),uv);
+        }
+        @fragment fn fs(p:Vertex) -> @location(0) vec4f {
+          return textureSampleLevel(image,bilinear,p.uv,0.);
+        }`, 'phone mip');
+      pipeline = d.createRenderPipeline({ layout:'auto', vertex:{module,entryPoint:'vs'},
+        fragment:{module,entryPoint:'fs',targets:[{format}]} });
+      this.rasterPipes.set(format,pipeline);
+    }
+    const sampler = this.rasterSampler ??= d.createSampler({minFilter:'linear',magFilter:'linear'});
+    const level = (m: number) => texture.createView({dimension:'2d',baseArrayLayer:layer,arrayLayerCount:1,baseMipLevel:m,mipLevelCount:1});
+    const enc = d.createCommandEncoder();
+    let src = level(0);
+    for (let m=1; m<texture.mipLevelCount; m++) {
+      const view = level(m);
+      const pass = enc.beginRenderPass({colorAttachments:[{view,loadOp:'clear',storeOp:'store'}]});
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0,d.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
+        {binding:0,resource:src},{binding:1,resource:sampler},
+      ]}));
+      pass.draw(3);
+      pass.end();
+      src = view;
+    }
+    d.queue.submit([enc.finish()]);
   }
 
   /** File bytes (AVIF, WebP, PNG, JPEG) to a texture. */
@@ -111,6 +155,22 @@ export class Textures {
     if (h !== Math.floor(h)) throw new Error(`${o.label}: height ${img.height} is not divisible by ${layers}`);
     const comp = o.compress !== false && this.gpu.bc && w % 4 === 0 && h % 4 === 0, srgb = o.kind === 'color';
     const raw: GPUTextureFormat = srgb ? 'rgba8unorm-srgb' : 'rgba8unorm', fmt: GPUTextureFormat = !comp ? raw : o.kind === 'normal' ? 'bc5-rg-unorm' : o.kind === 'gray' ? 'bc4-r-unorm' : srgb ? 'bc7-rgba-unorm-srgb' : 'bc7-rgba-unorm';
+    if (this.mobile && !o.change) {
+      const out = d.createTexture({size:[w,h,layers],format:raw,mipLevelCount:mips,
+        usage:U.TEXTURE_BINDING|U.COPY_DST|U.RENDER_ATTACHMENT,label:o.label});
+      for (let layer=0;layer<layers;layer++) {
+        const dest = {texture:out,origin:[0,0,layer]};
+        if ('data' in img) {
+          d.queue.writeTexture(dest,img.data as BufferSource,{offset:layer*h*w*4,bytesPerRow:w*4,rowsPerImage:h},[w,h]);
+        } else {
+          d.queue.copyExternalImageToTexture({source:list ? list[layer] : img,origin:[0,list ? 0 : layer*h]},
+            {...dest,premultipliedAlpha:false},[w,h]);
+        }
+        this.rasterMips(out,layer);
+      }
+      for (let m=0;m<mips;m++) this.bytes += Math.max(1,w>>m)*Math.max(1,h>>m)*4*layers;
+      return out;
+    }
     // block compressed levels must be made of whole blocks at level 0 only; smaller levels are padded
     const out = d.createTexture({ size: [w, h, layers], format: fmt, mipLevelCount: mips, usage: U.TEXTURE_BINDING | U.COPY_DST, label: o.label });
     const tmp = d.createTexture({ size: [w, h], format: 'rgba8unorm', mipLevelCount: mips, usage: U.TEXTURE_BINDING | U.STORAGE_BINDING | U.COPY_DST | U.COPY_SRC | U.RENDER_ATTACHMENT, label: 'staging' });

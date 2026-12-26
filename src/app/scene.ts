@@ -52,6 +52,7 @@ export class Scene {
     if (mobile) {
       this.pictureCheck = new PictureCheck();
       this.R.mobilePicture = true;
+      this.R.useFilm = false;
     }
     this.frame = new FrameBuilder(track, over);
     // the exact number of pixels that the canvas covers on the screen, also with a zoomed page
@@ -61,6 +62,7 @@ export class Scene {
   // ---------------------------------------------------------------- parts
   async load(loader: Loader, loading: Loading, without: string[]) {
     const R = this.R, d = this.gpu.device, had = (n: string) => R.parts.some(p => p.name === n); if (this.track.runMeta?.shots.hero) this.probe = new FilmMoment(this.track);
+    if (R.mobilePicture && without.includes('probes')) R.simpleLight = true;
     inTurn(R.textures, d.queue, n => loading.part('光照', n / LIGHT)); await loading.run('光照', 4, () => R.load(loader)); this.canvas.width = 320; this.canvas.height = 180; R.resize({ width: 320, height: 180, scale: 1 }); this.width = this.height = this.wantW = this.wantH = 0; await this.checkCore(without);
     for (const q of PARTS) {
       if (without.includes(q.name) || had(q.name)) continue;

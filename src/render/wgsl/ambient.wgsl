@@ -24,7 +24,6 @@ struct AmbientParams {
   lateUp: vec4f,     // irradiance / pi of an open horizontal plate under the evening sky; w = 1 / reach of the picture of the clouds
 }
 @group(0) @binding(10) var<uniform> A: AmbientParams;
-@group(0) @binding(11) var ambientVolume: texture_3d<f32>;
 @group(0) @binding(12) var openMap: texture_2d<f32>;
 @group(0) @binding(13) var skyMap: texture_2d<f32>;
 @group(0) @binding(14) var groundMap: texture_2d<f32>;
@@ -48,18 +47,26 @@ fn closed_gain() -> f32 { return 1.0 - .25 * (F.sun - evening()); }
     on average within 8 % of traced light on the road, on the verge and in the wood (check_sun.py). */
 fn glow_on(c: vec3f, open: f32, cosine: f32, glow: vec3f) -> vec3f { let v = min(c.g / open, 1.0); return c + glow * (max(cosine, 0.0) * v * v * sqrt(v)); }
 
+// Reject non-finite or implausible irradiance before it reaches a
+// reflection or the temporal history. A bad sample cannot light a whole frame.
+fn safe_range(c: vec3f, fallback: vec3f, high: f32) -> vec3f {
+  let bits = bitcast<vec3u>(c) & vec3u(0x7f800000u);
+  let bad = any(bits == vec3u(0x7f800000u)) || any(c > vec3f(high*2.5));
+  return select(clamp(c,vec3f(0),vec3f(high)),fallback,bad);
+}
+
 fn volume_uv(sd: vec2f) -> vec2f { let x = sd.y * A.d.x; return vec2f(stage_fold(sd.x) * A.s.x + A.s.y, .5 + sign(x) * log(abs(x) + sqrt(x * x + 1.0)) * A.d.y); }
 /** The same place in the volume of the evening. */
 fn evening_uv(sd: vec2f) -> vec2f { return vec2f(max(stage_fold(sd.x), A.late.x) * A.late.y + A.late.z, volume_uv(sd).y); }
 
 fn six_sides(p: vec3f) -> AmbientCube {
   let side = vec3f(0, 0, A.s.z); var c: AmbientCube;
-  c.xp = textureSampleLevel(ambientVolume, linearClamp, p, 0.0).rgb;
-  c.xn = textureSampleLevel(ambientVolume, linearClamp, p + side, 0.0).rgb;
-  c.yp = textureSampleLevel(ambientVolume, linearClamp, p + side * 2.0, 0.0).rgb;
-  c.yn = textureSampleLevel(ambientVolume, linearClamp, p + side * 3.0, 0.0).rgb;
-  c.zp = textureSampleLevel(ambientVolume, linearClamp, p + side * 4.0, 0.0).rgb;
-  c.zn = textureSampleLevel(ambientVolume, linearClamp, p + side * 5.0, 0.0).rgb; return c;
+  c.xp = volume_sample(p);
+  c.xn = volume_sample(p + side);
+  c.yp = volume_sample(p + side * 2.0);
+  c.yn = volume_sample(p + side * 3.0);
+  c.zp = volume_sample(p + side * 4.0);
+  c.zn = volume_sample(p + side * 5.0); return c;
 }
 /** a * k + b * l */
 fn cube_sum(a: AmbientCube, k: f32, b: AmbientCube, l: f32) -> AmbientCube { return AmbientCube(a.xp * k + b.xp * l, a.xn * k + b.xn * l, a.yp * k + b.yp * l, a.yn * k + b.yn * l, a.zp * k + b.zp * l, a.zn * k + b.zn * l); }
@@ -171,8 +178,8 @@ fn ground_light(sd: vec2f, lod: f32) -> vec3f {
     if (w > 0.0 && s >= A.lateGround.w) { let q = textureSampleLevel(groundMap, linearClamp, vec2f((s - A.lateGround.w) * A.groundUV.x + A.groundUV.y, (A.late.w + v) * A.ground.y), l).rgb; e = q * q * A.lateGround.rgb * more; }
   }
   if (far > 0.0) {
-    if (w < 1.0) { c = mix(c, textureSampleLevel(ambientVolume, linearClamp, vec3f(volume_uv(sd), last), 0.0).rgb, far); }
-    if (w > 0.0) { e = mix(e, textureSampleLevel(ambientVolume, linearClamp, vec3f(evening_uv(sd), last), 0.0).rgb, far); }
+    if (w < 1.0) { c = mix(c, volume_sample(vec3f(volume_uv(sd), last)), far); }
+    if (w > 0.0) { e = mix(e, volume_sample(vec3f(evening_uv(sd), last)), far); }
   }
   if (F.sun > w) { c = glow_on(c, A.up.g, F.sunDir.z, sun_tint() * (haze() * .174)); }
   return (c * (closed_gain() * (1.0 - w)) + e * w) * F.sky;

@@ -5,17 +5,22 @@
 const ROWS = [.32, .46, .59, .72], COLS = [.22, .50, .78];
 const PATCHES = ROWS.length * COLS.length, PIXELS = 16, STRIDE = 256;
 export function washedOut(data: Uint8Array) {
-  let white = 0;
+  let white = 0, bright = 0;
   for (let patch = 0; patch < PATCHES; patch++) {
-    let count = 0;
+    let count = 0, clipped = 0;
     for (let x = 0; x < PIXELS; x++) {
       const j = patch * STRIDE + x * 4;
       // Valid for both BGRA and RGBA swap chains.
-      if (Math.min(data[j], data[j+1], data[j+2]) >= 228) count++;
+      const g = data[j+1], high = Math.max(data[j],data[j+2]), low = Math.min(data[j],data[j+2]);
+      if (Math.min(low,g) >= 228) count++;
+      // Grey road and sky, with the banks clipped yellow, can leave only
+      // a handful of pure-white samples on a badly overexposed frame.
+      if (g >= 207 && high >= 207 && (low >= 200 || Math.min(g,high) >= 239)) clipped++;
     }
     if (count >= 13) white++;
+    if (clipped >= 12) bright++;
   }
-  return white >= 10;
+  return white >= 10 || (white >= 4 && bright >= 9);
 }
 
 export class PictureCheck {

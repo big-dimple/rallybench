@@ -131,5 +131,7 @@ fn road_simple(i: RoadIn) -> vec3f {
 }
 
 @vertex fn road_vs(v: RoadVertex, @builtin(instance_index) id: u32) -> RoadIn { return road_vertex(v, id); }
-@fragment fn road_fs(i: RoadIn) -> @location(0) vec4f { let sd = vec2f(i.p.y + i.s0, baked_d(i.p.x)); return vec4f(shade_ground(road_ground(i), i.rel, sd, i.pix.xy, 0), 1); }
+@fragment fn road_fs(i: RoadIn) -> @location(0) vec4f { let sd = vec2f(i.p.y + i.s0, baked_d(i.p.x)); let g = road_ground(i);
+  if (MOBILE_LIGHT) { return vec4f(mobile_ground(g,i.rel,sd,i.pix.xy,vec3f(.047,.045,.044),true),1); }
+  return vec4f(shade_ground(g, i.rel, sd, i.pix.xy, 0), 1); }
 @fragment fn road_far(i: RoadIn) -> @location(0) vec4f { return vec4f(road_simple(i), 1); }

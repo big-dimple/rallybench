@@ -15,7 +15,7 @@ struct Frame {
   // online race (src/render/two.ts): the other car, 0 everywhere else
   otherPos: vec3f, other: f32,          // its place; how clearly it can be seen, 0..1
   otherX: vec3f, his: f32,              // 1 = these are the numbers for drawing the car of the opponent: "the car" is his, "the other" the own one
-  otherY: vec3f, spareY: f32,
+  otherY: vec3f, simpleLight: f32,     // mobile recovery, 1 = independent of light probes
   otherZ: vec3f, spareZ: f32,
   otherLamps: vec4f,
 }

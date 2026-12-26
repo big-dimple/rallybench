@@ -18,8 +18,31 @@ fn sun_gain(low: f32) -> f32 { return mix(mix(SUN_HIGH, SUN_LOW, low), mix(1, 1.
 
 /** A leaf has two sides: the viewer sees the light on the side that looks at him, and what comes through from the other one. The change from one side to the other is soft, because one vertex stands for several leaves.
     Colour, sky visibility and translucency of the plants are fitted to renders of the film with exactly these formulas (pipeline/veg/build.py, shader()): changes here must go there too. */
+// Retain baked canopy occlusion, leaf transmission and the low sun. Keep
+// the reflected energy in the diffuse range even in a broken light cell.
+fn mobile_plant(base: vec3f, light: vec3f, coeff: vec4f, n: vec3f, vis: f32, transmission: f32, sun: f32) -> vec3f {
+  let color = safe_range(base,vec3f(.09,.105,.046),.82);
+  if (F.simpleLight > .5) {
+    let diffuse = .55 + .25*n.z + .20*abs(dot(n, F.sunDir));
+    return color * (vec3f(.146,.164,.177) * (diffuse * (.32+.68*clamp(vis,0.,1.))) +
+      vec3f(.17,.105,.043) * (F.sun * max(dot(n,F.sunDir),0.)));
+  }
+  let ambient = safe_range(light,vec3f(.127,.138,.15),.49);
+  let ao = clamp(vis, .035, 1.);
+  let front = clamp(1.+dot(coeff.xyz,n)+coeff.w*(n.z*n.z-.3333),.18,1.86);
+  let back = clamp(front-2.*dot(coeff.xyz,n),.18,1.86);
+  let tint = mix(vec3f(front),LEAF_TINT*back,transmission);
+  let nl = dot(n,F.sunDir);
+  let direct = F.sunColor * (sun*clamp(F.sun,0.,1.)/PI) * (max(nl,0.) + max(-nl,0.)*transmission);
+  let shade = ambient*tint*ao + direct;
+  return safe_range(color * shade, color * (.13*ao), .61);
+}
 fn leaf_light(albedo: vec3f, n: vec3f, rel: vec3f, sd: vec2f, height: f32, vis: f32, trans: f32, rough: f32, low: f32) -> vec3f {
   let v = normalize(-rel); let d = dot(n, v); let r = 2 * d * n - v; let s = soft_fetch(sd, height); let zz = vec2f(n.z * n.z, r.z * r.z) - .3333; let tint = vec3f(s.tint.x, 0, s.tint.y);
+  if (MOBILE_LIGHT) {
+    let side = select(-n,n,d>=0.);
+    return mobile_plant(albedo,s.e,s.g,side,vis*beside_sky(rel),trans,sun_visible_vertex(rel)*vis*sun_gain(low));
+  }
   let k = dot(s.g.xyz, n); let m = 1 + s.g.w * zz.x; let one = max(m + k, .15) * (1 + tint * n.z); let two = max(m - k, .15) * (1 - tint * n.z); let front = mix(two, one, sat(.5 + 2.5 * d)); let back = one + two - front;
   let NoV = max(abs(d), .05); let eb = env_brdf(rough, NoV); let body = albedo * (1 - trans); let through = albedo * LEAF_TINT * trans;
   let own = vis * beside_sky(rel); let e0 = s.e * own; let lamps = beside_lamps(rel, n, 1) * vis; var c = e0 * (body * front + through * back) + lamps * (body + through); var g = e0 * (1 + tint * r.z) * (max(1 + dot(s.g.xyz, r) + s.g.w * zz.y, .15) * (.034 * eb.x + eb.y) * .85);
@@ -56,6 +79,7 @@ struct SolidOut { @builtin(position) pos: vec4f, @location(0) rel: vec3f, @locat
     c *= t * 2; ao = mix(.8, 1.12, m.a);
     let a = cross(dy, n); let b = cross(n, dx); let T = a * du.x + b * dv.x; let B = a * du.y + b * dv.y; let q = sign(dot(dx, a)) * inverseSqrt(max(max(dot(T, T), dot(B, B)), 1e-20)); let k = m.rg * 2 - 1; n = normalize(n + (T * k.x + B * k.y) * q);   // the sign: y of the screen points down, and mirrored views turn it round again
   }
+  if (MOBILE_LIGHT) { return vec4f(mobile_plant(c,i.e,i.g,n,i.vis.x*ao,0.,sun_visible(i.rel,n,i.pos.xy)),1.); }
   let v = normalize(-i.rel); let NoV = max(dot(n, v), .05); let eb = env_brdf(rough, NoV);
   var o = c * soft_eval(i.e, i.g, n) * (i.vis.x * ao); var g = soft_eval(i.e, i.g, normalize(mix(reflect(-v, n), n, rough * rough))) * ((.028 * eb.x + eb.y) * .8 * i.vis.x * ao);
   if (F.sun > 0) { let l = F.sunDir; let NoL = dot(n, l); if (NoL > 0) { let h = normalize(l + v); let e = F.sunColor * (F.sun * sun_visible(i.rel, n, i.pos.xy) * NoL * ao); o += e * c / PI; g += e * (fresnel1(.03, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NoV, max(rough, .25))); } }
@@ -83,6 +107,7 @@ fn imp_pick(i: ImpOut) -> ImpHit {                                          // o
   let b = textureSampleGrad(impBase, linearClamp, uv, h.page, ddx, ddy); if (sat((b.a - 0.06) * 1.25) < select(.5, clamp(noise4(i.pos.xy, F.frame + 3).x, .04, .96), V.kind == 0)) { discard; }
   let m = textureSampleGrad(impNormal, linearClamp, uv, h.page, ddx, ddy); let q = textureSampleGrad(impLight, linearClamp, uv, h.page, ddx, ddy); let nv = normalize(m.rgb * 2 - 1); let right = vec3f(i.misc.yz, 0); let to = vec3f(right.y, -right.x, 0); let n = normalize(right * nv.x + vec3f(0, 0, 1) * nv.y + to * nv.z);
   let c = b.rgb * i.tone;
+  if (MOBILE_LIGHT) { return vec4f(mobile_plant(c,i.e,i.g,n,q.r,q.g,sun_visible(i.rel,n,i.pos.xy)*q.r),1.); }
   var o = (c * (1 - q.g) * soft_eval(i.e, i.g, n) + c * LEAF_TINT * q.g * soft_eval(i.e, i.g, -n)) * q.r; let v = normalize(-i.rel); let NoV = max(dot(n, v), .08); let eb = env_brdf(q.b, NoV); let g = soft_eval(i.e, i.g, reflect(-v, n)) * ((.034 * eb.x + eb.y) * .8 * q.r);
   if (F.sun > 0) { let NoL = dot(n, F.sunDir); let e = F.sunColor * (F.sun * sun_visible(i.rel, n, i.pos.xy) * q.r * sun_gain(0) / PI); if (NoL > 0) { o += e * NoL * c * (1 - q.g); } else { o += e * -NoL * c * LEAF_TINT * q.g; } }
   return vec4f(o + g, 1);
