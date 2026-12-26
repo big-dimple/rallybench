@@ -131,6 +131,7 @@ export interface RunResult { time: number; splits: number[]; penalties: number; 
 
 /** What the interface shows; passed every frame. */
 export interface HudState {
+  seat?: 'loading' | 'failed';
   phase: Phase;
   /** only in an online race: the player has opened the menu, the race goes on */
   held?: boolean;

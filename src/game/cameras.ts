@@ -28,6 +28,8 @@ export interface View {
 export interface Look { yaw: number; pitch: number; back: boolean; zoom: number }
 
 /** hardpoints.py: CAM_HERO; the other one stands in front of the windscreen, 17 cm from the glass, over the rear edge of the bonnet */
+// Just behind the swept glass, low enough to leave a sliver of the dashboard.
+const SCREEN = { p: [0, -.095, 1.125], t: [0, 7.9, .52] };
 const HERO = { p: [.250, -1.000, 1.240], t: [-.170, .685, .972] }, BONNET = { p: [0, .80, 1.04], t: [0, 8, .66] };
 /** How far the head may turn in the cockpit, rad to the left and to the right: farther to the left the cabin has no walls. */
 const SEEN = [-.61, 1.22] as const, AROUND = [-.8, .8] as const, ALL = [-Infinity, Infinity] as const;
@@ -92,7 +94,7 @@ class Follow { x = 0; v = 0; set(x: number) { this.x = x; this.v = 0; } step(goa
 
 export class Cameras {
   readonly view: View = { mode: 'cockpit', matrix: m4(), fov: 66, inCar: m4(), car: m4(), cut: true, distance: 1, shot: '' };
-  private track: Track; private hero = base(HERO); private bonnet = base(BONNET); private inCar = m4(); private last = ''; private P = centrePoint(); private sd: StagePoint = { s: 0, d: 0 }; private near: Solid[] = []; private hintS = 0; private w = { x: 0, y: 0, z: 0 };
+  private track: Track; windshield = false; private screen = base(SCREEN); private hero = base(HERO); private bonnet = base(BONNET); private inCar = m4(); private last = ''; private P = centrePoint(); private sd: StagePoint = { s: 0, d: 0 }; private near: Solid[] = []; private hintS = 0; private w = { x: 0, y: 0, z: 0 };
   // slow movements
   private lookYaw = new Follow(); private lookPitch = new Follow(); private leanX = new Follow(); private leanY = new Follow(); private leanZ = new Follow(); private dir = new Follow(); private cz = new Follow(); private dist = new Follow(); private aimA = new Follow(); private aimE = new Follow(); private zoom = 1; private az = 0; private time = 0; private hold = 0; private shotTime = 0; private free = { x: 0, y: 0, z: 0, on: false }; private shock = 0;
 
@@ -128,7 +130,7 @@ export class Cameras {
     if (look.back && (mode === 'cockpit' || mode === 'bonnet')) mode = 'chase';
     const V = this.view, k = st.cameraShake; this.time += dt; V.mode = mode; V.cut = false; carMatrix(c.x, c.y, c.z, c.yaw, c.pitch, c.roll, V.car); this.zoom += (look.zoom - this.zoom) * (1 - Math.exp(-dt * 8)); let shot: Shot | null = null;
     if (mode === 'trackside') { shot = this.shot ?? SHOTS.find(q => c.s >= q.from && c.s < q.to) ?? STOP; if (shot.kind === 'cockpit' && this.outside) shot = CHASE; if (shot.kind === 'cockpit' || shot.kind === 'chase') mode = shot.kind; }
-    const name = shot ? shot.kind + shot.name + shot.from + '/' + (shot.s ?? 0) : mode, fresh = name !== this.last; if (fresh) { this.last = name; V.cut = true; this.shotTime = 0; } this.hit(); this.shotTime += dt; V.shot = shot?.name ?? ''; V.inCar = null;
+    const name = (shot ? shot.kind + shot.name + shot.from + '/' + (shot.s ?? 0) : mode) + (mode === 'cockpit' && this.windshield ? '/glass' : ''), fresh = name !== this.last; if (fresh) { this.last = name; V.cut = true; this.shotTime = 0; } this.hit(); this.shotTime += dt; V.shot = shot?.name ?? ''; V.inCar = null;
     if (mode === 'cockpit' || mode === 'bonnet') this.onCar(c, mode, st, look, dt, fresh, k); else if (mode === 'chase') this.chase(c, st, look, dt, fresh, k); else if (mode === 'free') this.orbit(c, st, look, dt, fresh); else if (shot) this.trackside(c, shot, dt * Math.abs(rate), fresh, k, still, Math.sign(rate));
     if (fresh) this.sideNow = this.side; this.sideNow += (this.side - this.sideNow) * (1 - Math.exp(-dt * 3)); if (this.sideNow && shot && !V.inCar) nudge(V.matrix, 0, 0, 0, 0, Math.atan(this.sideNow * Math.tan(V.fov * Math.PI / 360)), 0);
     V.distance = Math.hypot(V.matrix[12] - c.x, V.matrix[13] - c.y, V.matrix[14] - c.z);
@@ -140,7 +142,7 @@ export class Cameras {
     // the head turns a little into the corner; with the tail out it looks to where the car really goes. Only to the right, up to 13 degrees: to the left the camera looks already, and the helmet of the driver would hide the road
     const head = mode === 'cockpit' ? 1 : .45, sp = Math.hypot(c.vx, c.vy), slide = sp > 2 && c.speed > 0 ? turn(c.yaw, Math.atan2(c.vx, c.vy)) : 0, out = sst(.05, .17, Math.abs(slide)), there = slide > 0 ? Math.min(slide * .72, .23) : mode === 'cockpit' ? 0 : Math.max(slide * .72, -.23), into = (clamp(c.yawRate * .11 + c.steerWheel * .00055, -.10, .10) * (1 - out) + there * out * (mode === 'cockpit' ? 1 : .7)) * sst(2, 9, Math.abs(c.speed)), round = look.yaw + into * k, wantY = mode === 'cockpit' ? clamp(round, SEEN[0], SEEN[1]) : round, wantP = Math.max(look.pitch, lowest(mode, this.open)); if (fresh) { this.lookYaw.set(wantY); this.lookPitch.set(wantP); this.leanX.set(0); this.leanY.set(0); this.leanZ.set(0); }
     const yaw = this.lookYaw.step(wantY, Math.abs(this.lookYaw.x) > 1.2 ? 3 : 1.3, .95, dt), pitch = this.lookPitch.step(wantP, 2.4, .9, dt); const tip = this.leanX.step(clamp(-c.ay, -11, 11) * .0026 * head, 1.4, .75, dt), lx = tip < 0 && mode === 'cockpit' ? tip * .5 : tip, ly = this.leanY.step(clamp(-c.ax, -11, 11) * .0036 * head, 1.6, .75, dt), lz = this.leanZ.step(clamp(-az, -16, 16) * .0006, 3.2, .5, dt);
-    o.set(mode === 'cockpit' ? this.hero : this.bonnet);
+    o.set(mode === 'cockpit' ? (this.windshield ? this.screen : this.hero) : this.bonnet);
     // turning the head: about the neck behind the lens, not about the lens
     if (yaw || pitch) { const s = Math.sin(yaw), q = Math.cos(yaw), p0 = o[12], p1 = o[13]; for (let i = 0; i < 12; i += 4) { const x = o[i], y = o[i + 1]; o[i] = x * q + y * s; o[i + 1] = -x * s + y * q; } o[12] = p0 + .10 * s; o[13] = p1 - .10 * (1 - q); nudge(o, 0, 0, 0, pitch, 0, 0); }
     const [hx, hy, hz] = this.thrown; o[12] += (lx + .045 * hx) * k; o[13] += (ly + .06 * hy) * k; o[14] += (lz + .035 * hz) * k;

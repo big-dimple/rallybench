@@ -91,11 +91,13 @@ fn van_trim(p: vec3f, uv: vec2f, src: Mat) -> Mat {
   // The metal and the enamel are separate bevels with their own normals.
   // Attribute tags stay with the mesh through damage and both LODs.
   if (uv.y > .99999 && uv.x > .99) {
-    let red = uv.x > .997;
-    m.base = select(vec3f(.51,.53,.56), vec3f(.69,.012,.006), red);
-    m.metal = select(.84, .21, red);
-    m.coat = select(.29, .86, red);
-    m.n = m.g; m.rough = select(.23, .195, red); m.cavity = .92;
+    let band = round((uv.x * 65535. - 65000.) / 85.);
+    let gem = band > 2.5;
+    let silver = select(vec3f(.018,.021,.024), select(vec3f(.49,.52,.56), vec3f(.84,.86,.88), band > 1.5), band > .5);
+    let ruby = vec3f(.76,.016,.009) * select(select(.78,1.26,band < 4.5),.49,band > 5.5);
+    m.base = select(silver,ruby,gem);
+    m.metal = select(.86,.26,gem); m.coat = select(.32,.93,gem);
+    m.n = m.g; m.rough = select(.185,.155,gem); m.cavity = .96;
     return m;
   }
   let front = p.y > 1.87 && abs(p.x) < .449 && p.z > .538 && p.z < .683;
@@ -106,19 +108,6 @@ fn van_trim(p: vec3f, uv: vec2f, src: Mat) -> Mat {
   if (line < .0054) {
     m.base = vec3f(.48,.49,.50); m.metal = .72; m.rough = .22; m.coat = .35; m.cavity = max(m.cavity,.64);
     m.n = normalize(m.n + vec3f(0,0,.32 * (line / .0054 - .5)));
-  }
-  if (front) { return m; }
-  let q = vec2f(dx, p.z - .844) / .169;
-  let y = q.y - .42*q.x + .101;
-  let u = q.x - .34*y;
-  let edge = min(min(u-.013,.491-u), min(.097-abs(y), abs(u-.246)-.014));
-  let middle = min(.061-q.x*.89-abs(q.y+.107)*.54,.038);
-  let shape = max(edge, middle);
-  if (shape > -.016) {
-    m.base = select(vec3f(.60,.62,.63), vec3f(.64,.013,.007), shape > 0);
-    m.metal = select(.82,.28,shape > 0); m.coat = .84; m.rough = .19;
-    m.n = normalize(m.g + vec3f(.09*sign(p.x),0,.14*sign(y)));
-    m.cavity = max(.80,m.cavity);
   }
   return m;
 }

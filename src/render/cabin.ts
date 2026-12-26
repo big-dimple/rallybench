@@ -42,7 +42,7 @@ export class CarLayer {
   }
 
   async load(loader: Loader) {
-    const R = this.R, d = R.gpu.device; await Promise.all(SETS.map(n => this.car.load(loader, R.textures, n).catch(e => console.warn('car part missing:', n, String(e))))); this.pose.load(); const cabin = await loader.pack(`${this.car.folder}/cabin.pack`).catch(() => null);
+    const R = this.R, d = R.gpu.device; await Promise.all(SETS.map(n => this.car.load(loader, R.textures, n, this.car.folder === 'mpv' && n !== 'exterior').catch(e => console.warn('car part missing:', n, String(e))))); this.pose.load(); const cabin = await loader.pack(`${this.car.folder}/cabin.pack`).catch(() => null);
     if (cabin?.has('occ_vb')) {
       const ib = await cabin.get<Uint16Array | Uint32Array>('occ_ib'), h = shader(d, SHARED + hullCode, 'hull'); this.hullVb = bufferOf(d, await cabin.bytes('occ_vb'), GPUBufferUsage.VERTEX, 'hull'); this.hullIb = bufferOf(d, new Uint32Array(ib), GPUBufferUsage.INDEX, 'hull'); this.hullCount = ib.length;
       const buffers: GPUVertexBufferLayout[] = [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }], l0 = d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout] }), l1 = d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, this.maskLayout] });
@@ -52,6 +52,19 @@ export class CarLayer {
       const g = (v: GPUTextureView) => d.createBindGroup({ layout: this.maskLayout, entries: [{ binding: 0, resource: v }] }); this.maskGroups = [g(this.maskRaw.createView())]; for (let i = 0; i + 1 < this.mask.mipLevelCount; i++) this.maskGroups.push(g(sub(this.mask, i)));
     }
     this.stale = true; await this.rival?.load(loader); this.wear();
+  }
+
+  private detail?: Promise<void>;
+  /** Only an explicit choice of the driver's seat requests the close-up kit.
+   * A failed request leaves the road kit in place and allows a retry. */
+  cockpit(loader: Loader): Promise<void> {
+    return this.detail ??= (async () => {
+      const loads = await Promise.allSettled(['driver','cabin','wheel'].map(n =>
+        this.car.load(loader, this.R.textures, n)));
+      const failure = loads.find(r => r.status === 'rejected');
+      if (failure) throw failure.reason;
+      this.fresh = this.stale = true;
+    })().catch(error => { this.detail = undefined; throw error; });
   }
 
   /** What is needed to show the car damaged. Comes after everything else; without it the car stays whole. */

@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { closeUp, roadVersion } from '../src/core/vehicleFiles.ts';
 import { parsePack } from '../src/core/pack.ts';
 import { mpvFrame, mpvPoint } from '../src/world/mpv.ts';
 
@@ -15,18 +16,52 @@ test('complete car with the full driver rig and 4K cockpit, compressed secondary
   const list = folder => readdirSync(new URL(folder + '/', assets)).sort();
   const size = (folder, name) => statSync(new URL(folder + '/' + name, assets)).size;
   const bytes = (folder, names) => names.reduce((sum, name) => sum + size(folder, name), 0);
-  const names = list('mpv');
+  const names = list('mpv').filter(n => n !== 'road');
   assert.deepEqual(names, list('car'));
   // Spend the image budget on what the driver sees. The large directional
   // light maps have much lower spatial detail than the instrument lettering.
   const lighting = names.filter(name => /_(prt|ind|fill)/.test(name));
   assert.ok(bytes('mpv', lighting) * 3 < bytes('car', lighting));
-  assert.ok(bytes('mpv', names) < 41_000_000);
+  const road = list('mpv/road');
+  const deferred = names.filter(n => closeUp('mpv/'+n));
+  assert.deepEqual(road, deferred);
+  assert.equal(roadVersion('mpv/exterior.pack'), 'mpv/exterior.pack');
+  assert.equal(roadVersion('mpv/driver.pack'), 'mpv/road/driver.pack');
+  assert.equal(roadVersion('mpv/cabin.pack'), 'mpv/cabin.pack');
+  assert.ok(bytes('mpv', names) + bytes('mpv/road', road) < 41_000_000);
+  assert.ok(bytes('mpv', deferred) - bytes('mpv/road', road) > 20_000_000);
   for (const name of ['cabin_base.avif', 'driver_base.avif', 'exterior_base.avif']) {
     const data = readFileSync(new URL('mpv/' + name, assets));
     const box = data.indexOf('ispe');
     assert.ok(box > 0);
     assert.deepEqual([data.readUInt32BE(box+8), data.readUInt32BE(box+12)], [4096,4096]);
+  }
+});
+
+test('windshield and exterior views retain the original distant mesh, visor and skeleton', async () => {
+  const full = pack('mpv','driver'), road = pack('mpv/road','driver');
+  assert.deepEqual(Object.keys(road.entries),['vb','ib']);
+  assert.equal(road.meta.morph, undefined);
+  assert.deepEqual(road.meta.body, full.meta.body);
+  const [a,b] = await Promise.all([full.all('vb','ib'),road.all('vb','ib')]);
+  for (const [i, node] of full.meta.nodes.entries()) {
+    const selected = node.draws.filter(d=>d.lod===1);
+    assert.deepEqual(road.meta.nodes[i].draws.map(d=>d.name),selected.map(d=>d.name));
+    for (const [j,d] of selected.entries()) {
+      const lod = road.meta.nodes[i].draws[j];
+      assert.equal(lod.count,d.count);
+      // Meshopt can rotate the first corner of a triangle, never its winding.
+      for(let k=0;k<d.count;k+=3) {
+        const same = (shift) => {
+          for (let corner=0;corner<3;corner++) {
+            const src=20*a.ib[d.first+k+corner], dst=20*b.ib[lod.first+k+(corner+shift)%3];
+            for(let l=0;l<20;l++) if(a.vb[src+l]!==b.vb[dst+l]) return false;
+          }
+          return true;
+        };
+        if (!same(0) && !same(1) && !same(2)) assert.fail(d.name+' changed at '+k);
+      }
+    }
   }
 });
 
@@ -85,7 +120,7 @@ test('roof and tail change without moving the running gear or restoring removed 
   }
 });
 
-test('all five badge inserts survive the LOD switch and the damaged shell swap', async () => {
+test('both five-piece grille and tail badges survive the LOD switch and the damaged shell swap', async () => {
   const car = pack('mpv', 'exterior'), damage = pack('mpv', 'hurt');
   const vb = await car.bytes('vb'), words = new Uint16Array(vb.buffer);
   const indices = await car.get('ib'), broken = await damage.get('ib');
@@ -93,8 +128,12 @@ test('all five badge inserts survive the LOD switch and the damaged shell swap',
   for (const name of ['body', 'body_far']) {
     const draw = car.meta.nodes[0].draws.find(item => item.name === name);
     const ids = indices.slice(draw.first, draw.first + draw.count).filter(badge);
-    // Four edges with a raised rim, two bevel triangles on each side and a face.
-    assert.equal(ids.length, 5 * 4 * 5 * 3);
+    // Five rings and four raised facets on each enamel insert.
+    assert.equal(ids.length, 2 * 5 * 4 * 11 * 3);
+    const tones = new Set(ids.map(id => words[id*10+8]));
+    assert.equal(tones.size, 7);
+    const back = ids.filter(id => words[id*10+1] < 32768);
+    assert.equal(back.length, ids.length / 2);
     const parts = damage.meta.draws.find(item => item.name === name).parts;
     const dented = parts.filter(([part]) => part === 0).flatMap(([,start,n]) =>
       Array.from(broken.slice(start, start+n).filter(badge)));

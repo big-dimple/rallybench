@@ -12,7 +12,6 @@ from PIL import Image, ImageDraw, ImageFont
 
 FONT_DIR = Path(os.environ.get('WINDIR', 'C:/Windows')) / 'Fonts'
 CHINESE = os.environ.get('MPV_FONT', str(FONT_DIR / 'msyhbd.ttc'))
-RACE = os.environ.get('MPV_RACE_FONT', str(FONT_DIR / 'impact.ttf'))
 X, Y, XY, REV = (Image.Transpose.FLIP_LEFT_RIGHT, Image.Transpose.FLIP_TOP_BOTTOM,
                  Image.Transpose.TRANSPOSE, Image.Transpose.TRANSVERSE)
 WHITE, BLACK, BLUE = (232, 227, 211), (32, 29, 27), (32, 46, 77)
@@ -106,14 +105,65 @@ def plates(im):
     front.done()
 
 
+def race_number(p, eight, four, *, roof=False):
+    """Leave the actual 8 alone. Form the 6 with the lower bowl of the same
+    stencil, and sample the existing ink through the remaining strokes."""
+    x,y,w,h = eight
+    u,v,r,b = four
+    donor = p.rgb[y:y+h, x:x+w].copy()
+    target = p.rgb[v:b, u:r]
+    grey = cv2.cvtColor(target, cv2.COLOR_RGB2GRAY)
+    old = (grey > 125) if roof else (grey < 116)
+    # Cover just the old numeral. Sample clean paper from between the digits.
+    background = target.copy()
+    restore(background, old, 2)
+    stroke = np.uint8(np.clip((cv2.cvtColor(donor,cv2.COLOR_RGB2GRAY).astype(float)-65)/120*255
+                               if roof else (172-cv2.cvtColor(donor,cv2.COLOR_RGB2GRAY).astype(float))/112*255,0,255))
+    shape = cv2.resize(stroke,(400,560),interpolation=cv2.INTER_CUBIC)
+    # Follow the ink on the lower bowl. Use tangent curves for the shoulder
+    # and terminal of the open 6, including the generous old rally stencil.
+    def arc(a,b,c,d):
+        t = np.linspace(0,1,64)[:,None]
+        return (1-t)**3*a+3*(1-t)**2*t*b+3*(1-t)*t**2*c+t**3*d
+    shoulder = np.concatenate([
+        arc([4,373],[4,369],[6,193],[6,160]),
+        arc([6,160],[6,42],[81,4],[201,4]),
+        arc([201,4],[332,4],[393,56],[393,161]),
+        [[393,181],[239,181]],
+        arc([239,181],[239,113],[237,91],[200,91]),
+        arc([200,91],[158,91],[157,122],[157,167]),
+        [[157,258]],
+        arc([157,258],[214,217],[397,216],[397,367]),
+        [[397,376],[243,376]],
+        arc([243,376],[243,285],[154,288],[154,375])])
+    shape[:375] = 0
+    cv2.fillPoly(shape,[np.int32(shoulder)],255)
+    shape=cv2.GaussianBlur(shape,(7,7),1.1)
+    # Match the width and bearing of the old 4, including its small baseline offset.
+    mask = np.zeros(grey.shape,np.uint8)
+    a=(r-u-w)//2
+    c=(b-v-h)//2
+    mask[c:c+h,a:a+w] = cv2.resize(shape,(w,h),interpolation=cv2.INTER_AREA)
+    # Transfer real print grain without leaving an outline of the old 4.
+    color = np.median(donor[stroke>218],axis=0)
+    painted = np.broadcast_to(color, target.shape).copy()
+    painted[c:c+h,a:a+w] = np.where((stroke>229)[:,:,None],donor,color)
+    core=cv2.erode(old.astype('uint8'),np.ones((9,9),np.uint8))>0
+    painted[core]=target[core]
+    alpha=mask.astype(float)[:,:,None]/255
+    target[:]=np.clip(background*(1-alpha)+painted*alpha,0,255)
+
+
 def doors(im):
     for box,flip,dx,dy in [((965,2350,1355,2890),XY,0,0), ((2750,2410,3150,2950),REV,103,-22)]:
         p = Patch(im,box,flip)
         # The corners, border and original speckled adhesive stay in place.
         p.erase((72+dx,46+dy,375+dx,89+dy),99)
         p.label((219+dx,68+dy),(240,31),'淀山湖拉力赛',WHITE,slant=.10)
-        p.erase((78+dx,116+dy,364+dx,302+dy),-126,2)
-        p.label((220+dx,209+dy),(301,141),'AE86',BLACK,font=RACE,slant=.067)
+        if flip==XY:
+            race_number(p,(81,121,132,178),(220,114,366,305))
+        else:
+            race_number(p,(184,98,136,178),(324,92,468,282))
         if flip==XY:
             badges=[(470,128),(470,172),(470,214),(470,248)]
             sill=(224,365)
@@ -131,8 +181,7 @@ def doors(im):
         p.label(sill,(82,24),'野狼',(137,128,115),slant=.12)
         p.done()
     roof=Patch(im,(34,1600,540,2260),REV)
-    roof.erase((126,109,535,374),134,2)
-    roof.label((330,243),(494,194),'AE86',WHITE,font=RACE,slant=.067)
+    race_number(roof,(134,119,186,246),(328,110,537,374),roof=True)
     roof.done()
 
 
@@ -145,8 +194,8 @@ def exterior_labels(im):
         ((2820,3120,3970,3300),Y,(402,119,435,132),125,(419,126),(27,9),'拖车',WHITE,0),
         ((55,941,375,1120),X,(53,68,270,119),138,(161,95),(155,40),'哈尔登',WHITE,1),
         ((1325,938,1710,1150),X,(83,91,275,150),-152,(180,122),(124,43),'冰川',BLUE,1),
-        ((3020,438,3410,639),X,(65,81,290,151),138,(179,117),(136,36),'北极光',WHITE,8),
-        ((3360,1110,3710,1280),Y,(65,39,295,112),138,(181,75),(136,36),'北极光',WHITE,-8),
+        ((3020,438,3410,639),X,(65,81,290,151),138,(179,117),(175,37),'助农专车',WHITE,8),
+        ((3360,1110,3710,1280),Y,(65,39,295,112),138,(181,75),(175,37),'助农专车',WHITE,-8),
         ((0,2960,185,3260),X,(59,174,165,208),139,(113,191),(77,24),'野狼车队',WHITE,0),
         ((1350,3100,1610,3350),XY,(43,156,148,191),138,(96,173),(77,24),'野狼车队',WHITE,0),
         ((2200,3100,2535,3320),Y,(28,112,135,144),138,(79,128),(77,24),'野狼车队',WHITE,0),
@@ -260,7 +309,7 @@ def cabin(im):
     panel=Patch(im,(2160,3015,2670,3380),XY)
     for x,y,w,h,label in [
         (93,133,38,15,'点火'), (174,133,47,15,'启动'), (266,133,57,15,'总电源'),
-        (128,72,16,10,'开'), (128,99,16,10,'关'), (238,352,85,10,'野狼 · AE86'),
+        (128,72,16,10,'开'), (128,99,16,10,'关'), (238,352,85,10,'野狼 · 86'),
         (190,375,29,12,'油泵'), (233,375,30,12,'车灯'), (275,375,26,12,'电控'),
         (100,446,30,13,'模式'),
     ]:
@@ -268,7 +317,7 @@ def cabin(im):
         panel.label((x,y),(w,h),label,(206,203,188))
     panel.done()
     for box,flip,labels in [
-        ((155,3710,289,3810),X,[(72,43,39,9,'淀山湖拉力',-146),(72,59,37,14,'AE86',-141)]),
+        ((155,3710,289,3810),X,[(72,43,39,9,'淀山湖拉力',-146),(72,59,37,14,'86',-141)]),
         ((1110,3520,1280,3650),X,[(66,41,49,8,'山地电台',102),(132,45,10,7,'开',104),
             (44,82,23,7,'车手',105),(86,82,29,7,'领航员',105),(125,82,24,7,'耳机',105)]),
         ((1005,3590,1140,3705),Y,[(46,66,25,9,'清洗',102),(91,66,24,9,'喇叭',104),

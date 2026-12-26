@@ -8,6 +8,7 @@
  *  Every function that returns an object takes a last argument `out` to write into; with it nothing is allocated.
  *
  *  Behind both ends the world goes on as its own mirror image (ends.ts): s < 0 and s > length are places like all others, for 300 m each. Only the drive of the film knows nothing of them. */
+import { STOPS } from './stops.ts';
 import type { Pack } from '../core/pack.ts';
 import { endAt, foldS, reflect, reflectDir } from './ends.ts';
 import { cos, sin } from '../physics/num.ts';
@@ -115,7 +116,24 @@ export class Track {
     this.indexSolids(this.placed(a.solids)); Track.last = this;
   }
   /** Solids (x, y, r, top, type) in the places where they stand. */
-  protected placed(a: Float32Array): Float32Array { return a; }
+  protected placed(a: Float32Array): Float32Array {
+    const fixed = this.meta.solidInfo.findIndex(t => t.name === 'stack');
+    if (fixed < 0 || !a.length || this.length < 1500) return a;
+    // Append only, preserving the prop IDs recorded in replays. The shelter
+    // posts and low bench are solid even when the car leaves the asphalt.
+    const extra: number[] = [];
+    for (const {s,d,sign} of STOPS) {
+      const p = this.toWorld(s,d), yaw = this.sample(s).heading;
+      const dx = sign*(-.6*cos(yaw)-.8*sin(yaw)), dy = sign*(.6*sin(yaw)-.8*cos(yaw));
+      for (let i=-4;i<=4;i++) {
+        const x = i*.33;
+        extra.push(p.x+dx*x, p.y+dy*x, Math.abs(i)===4 ? .12 : .245, p.z+(Math.abs(i)===4 ? 2.65 : .65), fixed);
+      }
+    }
+    const all=new Float32Array(a.length+extra.length);
+    all.set(a); all.set(extra,a.length);
+    return all;
+  }
   /** Where something that was chosen for the stage of the film, d metres beside the road, stands here. */
   side(d: number): number { return d; }
 

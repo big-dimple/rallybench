@@ -25,6 +25,7 @@ test('one uninterrupted tour, two untimed turnarounds, and three legs on the rep
     assert.equal(g.phase, 'countdown');
     assert.equal(g.hud.result, null);
     assert.equal(g.hud.splits.length, leg);
+    assert.equal(g.view.shot, leg === 1 ? 'farm-gate' : 'pickup');
     close(g.hud.toGo, TOUR - leg * LEG);
     close(g.car.s, leg === 1 ? FINISH : START);
     const t = g.hud.time;
@@ -110,5 +111,55 @@ test('legacy best and tour best are independent', () => {
   } finally {
     if (prior) Object.defineProperty(globalThis, 'localStorage', prior);
     else delete globalThis.localStorage;
+  }
+});
+
+test('a slow or failed seat request never blocks driving or undoes a later camera choice', async () => {
+  const g = new Game(track);
+  g.counts=false;
+  let tries = 0, finish, reject;
+  g.loadSeat = () => {
+    tries++;
+    return new Promise((ok,fail)=>{ finish=ok; reject=fail; });
+  };
+  g.start(true);
+  g.auto=true;
+  runUntil(g,()=>g.phase==='drive',7);
+  assert.equal(g.camera,'windshield');
+  assert.equal(tries,0);
+  g.camera='cockpit';
+  g.requestSeat();
+  g.requestSeat();
+  assert.equal(tries,1);
+  const start=g.hud.toGo;
+  for(let i=0;i<24;i++) g.update(.1);
+  assert.ok(g.hud.toGo<start);
+  assert.equal(g.cams.windshield,true);
+  reject(new Error('offline'));
+  await Promise.resolve();
+  assert.equal(g.hud.seat,'failed');
+  assert.equal(g.camera,'windshield');
+  g.camera='cockpit';
+  g.requestSeat();
+  assert.equal(tries,2);
+  g.camera='chase';
+  finish();
+  await Promise.resolve();
+  g.update(.1);
+  assert.equal(g.camera,'chase');
+  assert.equal(g.view.mode,'chase');
+  g.camera='cockpit';
+  g.requestSeat();
+  g.update(.1);
+  assert.equal(g.cams.windshield,false);
+  assert.equal(tries,2);
+});
+
+test('the bus stop and the produce stand have solid supports off the race line',()=>{
+  for(const [s,d] of [[10.65,4.15],[1498.3,-4.2]]) {
+    const pos=track.toWorld(s,d), centre=track.toWorld(s,0);
+    const supports=track.solids.filter(q=>q.kind==='fixed' && Math.hypot(q.x-pos.x,q.y-pos.y)<1.46);
+    assert.ok(supports.length>=9);
+    assert.ok(supports.every(q=>Math.hypot(q.x-centre.x,q.y-centre.y)-q.r>2.8));
   }
 });

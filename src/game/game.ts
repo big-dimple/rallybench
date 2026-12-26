@@ -33,11 +33,16 @@ const COUNT = 5, AGAIN = 3, RESET = 5, CUT = 5;
 const GAIN = 8;
 /** Untimed seconds at a turnaround, recorded on the replay tape. */
 const TURNAROUND = 2;
+const FARM_GATE: Shot = {name:'farm-gate',kind:'line',from:0,to:0,x:-2.45,y:7.45,z:1.5,d2:1.12,lead2:-.58,h2:.42,fov:69,aim:[1.94,.96,1.1]};
+// A short reverse angle on each landmark, then back to the chosen driving
+// view before the brake releases. This shot never adds time to the run.
+const PICKUP: Shot = { name:'pickup',kind:'line',from:0,to:0,x:-2.48,y:6.8,z:1.54,d2:1.27,lead2:-.84,h2:.29,fov:66,aim:[1.61,.55,1.18] };
 /** A car is stuck when it does not get this far away from its place with the throttle open: metres and seconds. The second pair is for one that rocks to and fro beside the road. */
 const MOVED = 2.5, STUCK = 3.5, ROCKED = 8, ROCKING = 6.5;
 /** After so many seconds in the forest nobody finds the road again. */
 const LOST = 15;
-const CYCLE: CameraMode[] = ['cockpit', 'bonnet', 'chase'], WATCH: CameraMode[] = ['trackside', 'cockpit', 'chase', 'free'];
+type DriveView = CameraMode | 'windshield';
+const CYCLE: DriveView[] = ['windshield', 'cockpit', 'bonnet', 'chase'], WATCH: CameraMode[] = ['trackside', 'cockpit', 'chase', 'free'];
 
 /** The opponent of an online race (race.ts), as the own drive sees him: his car makes every step of the physics together with the own one. */
 export interface Mate {
@@ -67,7 +72,24 @@ export class Game {
   /** what is bent and broken since the start, and the moment of it that belongs to this picture; only to be looked at, the car drives as before */
   readonly damage: DamageNow; private hurt: Damage;
   /** camera that the player has chosen; camera behind the menu; both may be set */
-  camera: CameraMode = 'cockpit'; menuCamera: CameraMode = 'trackside';
+  camera: DriveView = 'windshield';
+  loadSeat?: () => Promise<void>;
+  private seatReady = false;
+  private seatFailure = 0;
+  requestSeat() {
+    if (this.seatReady || this.hud.seat === 'loading' || !this.loadSeat) return;
+    this.hud.seat = 'loading';
+    void this.loadSeat().then(() => {
+      this.seatReady = true;
+      this.hud.seat = undefined;
+    }, () => {
+      if (this.camera === 'cockpit') this.camera = 'windshield';
+      if (this.watch === 'cockpit') this.watch = 'trackside';
+      this.hud.seat = 'failed';
+      this.seatFailure = 3.5;
+    });
+  }
+  menuCamera: CameraMode = 'trackside';
   /** the simulation behind `car` */
   readonly body: Car; readonly driver: Driver; readonly ai: Ai;
   phase: Phase = 'menu';
@@ -162,13 +184,18 @@ export class Game {
     const dt = clamp(realDt, 0, .1), I = this.input; this.events.length = 0; this.events.push(...this.struck.splice(0)); if (realDt > 0) this.fps += (1 / Math.max(realDt, 1e-3) - this.fps) * .05; const G = this.car; I.moving = this.phase !== 'countdown' && Math.hypot(G.vx, G.vy) > 1.6; I.reach = reach(this.view.mode); I.low = lowest(this.view.mode, this.cams.open); I.poll(dt); this.commands();
     if (this.phase === 'replay') this.play(dt); else if (this.phase !== 'pause') this.simulate(dt);
     const c = this.car; legWeather(c.s, this.phase === 'replay' ? this.legAt(this.playT) : this.leg, this.weather); const ph = this.phase, film = ph === 'replay', line = this.intro && ph === 'countdown' && this.count > COUNT - 2, watch = film ? this.watch : ph === 'menu' ? this.menuCamera : line || (ph === 'finish' && this.endT > 1.6) ? 'trackside' : this.camera, V = this.cams; V.shot = ph === 'menu' ? (this.mate ? PAIR : POSTER) : line ? (this.mate ? GRID[this.mate.lane < 0 ? 0 : 1] : LINE) : film ? this.director.at(this.playT).shot : ph === 'finish' && c.s > STOP.from ? this.last : this.director.shotAt(c.s); V.side = ph === 'menu' ? (this.mate ? ROOM.side : .3) : ph === 'finish' ? -.14 : 0; V.outside = ph === 'menu'; I.keep = watch === 'free'; V.jerks = this.hurt.jerks; V.now = film ? this.playT : this.tick / 480;
-    if (this.phase !== 'pause' || realDt === 0) this.cams.update(c, watch, this.settings, I.look, dt, this.phase === 'pause', film ? this.playRate : 1); this.show(); if (this.phase === 'drive' || this.phase === 'countdown') this.shake(dt);
+    const arrival = ph === 'countdown' && this.leg > 0 && this.count > .48;
+    if (arrival) V.shot = this.leg === 1 ? FARM_GATE : PICKUP;
+    V.windshield = watch === 'windshield' || !this.seatReady;
+    if (this.hud.seat === 'failed' && (this.seatFailure -= dt) <= 0) this.hud.seat = undefined;
+    if (this.phase !== 'pause' || realDt === 0) this.cams.update(c, arrival ? 'trackside' : watch === 'windshield' ? 'cockpit' : watch, this.settings, I.look, dt, this.phase === 'pause', film ? this.playRate : 1); this.show(); if (this.phase === 'drive' || this.phase === 'countdown') this.shake(dt);
   }
 
   private commands() {
     const A = this.input.actions, ph = this.phase; if (!A.size) return;
     if (A.has('away')) this.pause(); if (A.has('pause')) { if (ph === 'replay') this.endReplay(); else if (ph === 'pause' || this.held) this.resume(); else this.pause(); }
     if (A.has('camera')) { if (ph === 'replay') this.watch = WATCH[(WATCH.indexOf(this.watch) + 1) % WATCH.length]; else if (ph === 'drive' || ph === 'countdown') { this.intro = false; if (this.camera === 'chase' && !this.cams.far) this.cams.far = true; else { this.cams.far = false; this.camera = CYCLE[(CYCLE.indexOf(this.camera) + 1) % CYCLE.length]; } } }
+    if (A.has('camera') && (ph === 'replay' ? this.watch === 'cockpit' : (ph === 'drive' || ph === 'countdown') && this.camera === 'cockpit')) this.requestSeat();
     if (A.has('restart') && !this.mate && (ph === 'drive' || ph === 'countdown')) this.restart(); else if (A.has('reset') && ph === 'drive') this.reset();
   }
 

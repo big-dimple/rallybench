@@ -1,8 +1,8 @@
 """Use the original finish beneath the translation patches. Keep UI Chinese.
 The source commit is this repository's original art, already available locally.
 Requires Pillow with AVIF support, numpy, opencv-python-headless, and Node 24.
-Override the Windows font defaults with MPV_FONT (CJK) and MPV_RACE_FONT
-(condensed bold face for race numbers). The registration uses the car's own 8.
+Override the Windows font default with MPV_FONT (CJK). The race number and
+registration use the original artwork.
 """
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from io import BytesIO
@@ -64,4 +64,24 @@ def finish():
         im.save(dest, 'AVIF', quality=85, speed=7, subsampling='4:4:4', max_threads=5)
         print(dest.name,dest.stat().st_size)
 
-if __name__=='__main__': finish()
+
+def road_maps():
+    """The same materials through the glass and in reflections, at screen scale."""
+    road = OUT / 'road'
+    road.mkdir(exist_ok=True)
+    for name, base, normal, data, light in [
+        ('cabin', 1280, 768, 512, 320),
+        ('driver', 896, 512, 384, 256),
+        ('wheel', 512, 384, 256, 192),
+    ]:
+        for suffix, size in [('base', base), ('nrm', normal), ('orm', data)] + [('prt'+str(k), light) for k in range(8)]:
+            fn = name + '_' + suffix + '.avif'
+            with Image.open(OUT/fn) as source:
+                image = source.resize((size, size), Image.Resampling.LANCZOS)
+                image.save(road/fn, 'AVIF', quality=77 if suffix=='base' else 68,
+                           speed=7, subsampling='4:4:4', max_threads=4)
+
+
+if __name__=='__main__':
+    finish()
+    road_maps()

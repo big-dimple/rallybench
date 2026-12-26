@@ -20,7 +20,7 @@ export class EntryForm {
   constructor(private driver: Driver, readonly first: boolean, about: [string, string][], private on: EntryEvents, private typing: boolean, /** takes the runs of this browser out of the table of the world; missing = there are none */ private wipe?: () => Promise<boolean>) {
     paper(document.documentElement); this.field = new Letters(driver.entered ? driver.name : '', driver.name, () => this.check());
     this.field.refused = () => { this.rule.classList.remove('bad'); void this.rule.offsetWidth; this.rule.classList.add('bad'); this.shown = performance.now(); };
-    const sheet = h('div', 'paper form', h('header', '', h('div', '', h('h2', '', '车手改名'), h('p', '', '淀山湖土菜馆之路')), h('span', 'box', 'AE86')), h('p', 'th', '车手昵称'), this.field.el, this.rule, h('div', 'foot', ...about.map(([a, b]) => h('div', '', h('small', '', a), h('b', '', b)))), h('div', 'stamp', '已登记'));
+    const sheet = h('div', 'paper form', h('header', '', h('div', '', h('h2', '', '车手改名'), h('p', '', '淀山湖土菜馆之路')), h('span', 'box', '86')), h('p', 'th', '车手昵称'), this.field.el, this.rule, h('div', 'foot', ...about.map(([a, b]) => h('div', '', h('small', '', a), h('b', '', b)))), h('div', 'stamp', '已登记'));
     if (first) this.wipe = undefined; this.quiet.type = 'button'; if (!this.wipe) this.quiet.textContent = '换个饭友昵称';
     this.quiet.addEventListener('click', () => {
       if (this.wipe) { void this.remove(this.wipe); return; }

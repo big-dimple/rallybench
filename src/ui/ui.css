@@ -609,8 +609,15 @@
 
 .clock { left: 50%; top: .32rem; width: 3.1rem; margin-left: -1.55rem; text-shadow: none; opacity: 0; transition: opacity .25s; }
 .clock.on { opacity: 1; }
-.clock .handoff { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: .14rem; padding: .08rem .22rem; font-size: .29rem; font-weight: 700; color: var(--ink); background: var(--sign); white-space: nowrap; }
-.clock .handoff:empty { display: none; }
+.clock .handoff { display: none; }
+.hud .clock.stop { left: 50%; top: auto; bottom: 8%; width: 1.04rem; margin: 0 0 0 -2.57rem; }
+.hud .clock.stop b { font-size: .53rem; }
+.clock.stop .handoff { display: flex; position: absolute; top: .045rem; left: .91rem; flex-direction: column-reverse; justify-content: center; align-items: flex-start; height: .95rem; padding: 0 .42rem 0 .31rem; background: linear-gradient(90deg,rgba(12,16,15,.94) 79%,rgba(12,16,15,.73)); clip-path: polygon(0 0,100% 0,calc(100% - .22rem) 100%,0 100%); color: var(--bone); font-size: .305rem; line-height: 1.42; white-space: nowrap; }
+.clock.stop :is(svg,b) { z-index: 1; }
+.clock.stop svg { position: relative; }
+.turn-info { font-size: .208rem; color: var(--sign); }
+.ui[data-phase=replay] .hud > .seat-state { visibility: visible; }
+.hud:has(.clock.stop) :is(.map,.stage,.cluster) { opacity: 0; }
 .clock .face { fill: var(--ink); }
 .clock path { stroke: var(--bone); stroke-width: 1.5; }
 .clock .big { stroke-width: 3; }
@@ -829,3 +836,6 @@
 .narrow .menu > header h1 { font-size: .68rem; }
 .short .menu > header { margin-bottom: .2rem; }
 .short :is(.pause, .menu, .finish) > .list { zoom: .92; }
+
+.seat-state { position: absolute; left: .44rem; bottom: .46rem; color: #fff8e5; font-size: .225rem; padding: .08rem .14rem; border-left: .04rem solid var(--sign); background: rgba(13,16,15,.72); }
+.seat-state:empty { display:none; }

@@ -5,7 +5,7 @@ export function fitBadge(node, vb, ib, damage, arrays, encode) {
   const {part, room, room_in} = arrays;
   const indices = [], data = new DataView(vb.buffer, vb.byteOffset, vb.byteLength);
   let next = 0;
-  function vertex(p, normal, red) {
+  function vertex(p, normal, finish) {
     while (next < vb.length / 20 && part[next] !== pod) next++;
     if (next >= vb.length / 20) throw new Error('No spare pod vertex');
     const id = next++, at = id * 20;
@@ -24,40 +24,52 @@ export function fitBadge(node, vb, ib, damage, arrays, encode) {
     data.setInt8(at + 14, 127);
     data.setInt8(at + 15, shell);
     // Reserved top edge of the UV atlas. See van_trim in car.wgsl.
-    data.setUint16(at + 16, red ? 65535 : 65000, true);
+    data.setUint16(at + 16, 65000 + finish * 85, true);
     data.setUint16(at + 18, 65535, true);
     part[id] = shell;
     room[id] = room_in[id] = 170;
     indices.push(id);
   }
-  function face(a, b, c, red) {
+  function face(a, b, c, finish, side) {
     const u = b.map((v, i) => v-a[i]), v = c.map((q, i) => q-a[i]);
     const n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
-    if (n[1] < 0) { face(a, c, b, red); return; }
-    for (const p of [a, b, c]) vertex(p, n, red);
+    if (side*n[1] < 0) { face(a, c, b, finish, side); return; }
+    for (const p of [a, b, c]) vertex(p, n, finish);
   }
-  // X and height are in millimetres from the centre of the grille.
-  function insert(points) {
-    const [x, z] = [0, 1].map(k => points.reduce((s, p) => s + p[k], 0) / points.length);
-    const ring = (scale, y) => points.map(([a, b]) =>
-      [(x+(a-x)*scale)/1000, y, .61+(z+(b-z)*scale)/1000]);
-    const base = ring(1, 1.935), edge = ring(.987, 1.967), inner = ring(.898, 1.970);
-    for (let i = 0; i < points.length; i++) {
-      const j = (i+1) % points.length;
-      for (const [a, b] of [[base, edge], [edge, inner]]) {
-        face(a[i], b[i], b[j], false);
-        face(a[i], b[j], a[j], false);
+  // The outer blades sweep up, the two inner ones and the keystone form
+  // the point. Each piece has a dark return, a polished double chamfer,
+  // an inset gasket, and a convex ruby face with a raised longitudinal ridge.
+  const pieces = [
+    [[-16,-3], [0,5], [16,-3], [0,-48]],
+    ...[-1,1].flatMap(sign => [
+      [[18,-4],[83,26],[55,-27],[3,-49]],
+      [[87,28],[158,57],[125,1],[60,-25]],
+    ].map(wing => wing.map(([x,z]) => [sign*x,z])))
+  ];
+  for (const side of [1,-1]) {
+    const scale = side === 1 ? .001 : .000685;
+    const anchor = side === 1 ? 1.95 : 2.014, centre = side === 1 ? .611 : .846;
+    for (const poly of pieces) {
+      const [x,z] = [0,1].map(k => poly.reduce((s,p)=>s+p[k],0) / poly.length);
+      const point = (a,b,y) => [scale*a, side*(anchor + (y - 3.1*(a/158)**2)*scale), centre+scale*b];
+      const ring = (factor,y) => poly.map(([a,b]) => point(x+(a-x)*factor, z+(b-z)*factor,y));
+      const bands = [[1,-28],[1,6],[.977,9],[.906,10],[.862,8.9],[.818,11.2]];
+      const paint = [0,1,2,0,3];
+      let outer = ring(...bands[0]);
+      for (let k=0;k<paint.length;k++) {
+        const inner = ring(...bands[k+1]);
+        for (let i=0;i<4;i++) {
+          const j=(i+1)%4;
+          face(outer[i],inner[i],inner[j],paint[k],side);
+          face(outer[i],inner[j],outer[j],paint[k],side);
+        }
+        outer=inner;
       }
-      face(inner[i], inner[j], [x/1000, 1.9725, .61+z/1000], true);
+      for (let i=0;i<4;i++) {
+        face(outer[i],outer[(i+1)%4],point(x,z,14.3),i===0 ? 4 : i===2 ? 6 : 5,side);
+      }
     }
   }
-  for (const sign of [-1, 1]) {
-    for (const wing of [
-      [[61,20], [131,55], [103,2], [37,-30]],
-      [[3,-6], [57,18], [33,-31], [10,-42]],
-    ]) insert(wing.map(([x,z]) => [sign*x, z]));
-  }
-  insert([[0,-9], [7,-40], [0,-48], [-7,-40]]);
   for (const name of ['body', 'body_far']) {
     const draw = node.draws.find(d => d.name === name);
     const cap = Math.min(...node.draws.filter(d => d.first > draw.first).map(d => d.first), ib.length);

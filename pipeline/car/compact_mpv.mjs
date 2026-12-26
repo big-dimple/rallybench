@@ -122,3 +122,30 @@ await save('hurt', damage, {...arrays, ib: new Uint8Array(arrays.ib.buffer)});
 // Keep all 23 poses and grip targets intact, including fabric and glove normals.
 for (const file of ['wheel.pack','under.pack','driver.pack','pano.pack']) fs.copyFileSync(path.join(src,file),path.join(dst,file));
 console.log('mpv bytes',fs.readdirSync(dst).reduce((s,n)=>s+fs.statSync(path.join(dst,n)).size,0));
+
+// Re-index the artist's existing exterior-view driver. Keep the skeleton,
+// vertex weights, visor and gloves. The 23 close-up poses stay in driver.pack.
+const driver = load('driver');
+const sv = await driver.bytes('vb'), si = await driver.get('ib');
+const index = new Map(), faces = [];
+for (const node of driver.meta.nodes) {
+  node.draws = node.draws.filter(d => d.lod === 1);
+  if (!node.draws.length) throw Error('No road mesh for ' + node.name);
+  for (const d of node.draws) {
+    const start = d.first;
+    d.first = faces.length; d.lod = 0;
+    for (const id of si.subarray(start, start + d.count)) {
+      if (!index.has(id)) index.set(id, index.size);
+      faces.push(index.get(id));
+    }
+  }
+}
+const vertices = new Uint8Array(index.size * 20);
+for (const [id,k] of index) vertices.set(sv.subarray(id * 20, id * 20 + 20), k * 20);
+delete driver.meta.morph;
+delete driver.entries.morph_pos;
+delete driver.entries.morph_nrm;
+driver.entries.vb.shape = [index.size, 20];
+driver.entries.ib.shape = [faces.length];
+fs.mkdirSync(path.join(dst,'road'), {recursive:true});
+await save('road/driver', driver, {vb:vertices, ib:new Uint8Array(Uint32Array.from(faces).buffer)});
