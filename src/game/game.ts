@@ -128,6 +128,12 @@ export class Game {
   start(tour = false) { this.auto = false; this.line(COUNT, tour); this.intro = true; }
   /** Once more, with a shorter countdown. */
   restart() { this.line(AGAIN, this.tour); }
+
+  /** The touch menu cycles only exterior views and the lightweight windscreen. */
+  changeTouchView() {
+    this.intro = this.cams.far = false;
+    this.camera = this.camera === 'windshield' ? 'chase' : this.camera === 'chase' ? 'bonnet' : 'windshield';
+  }
   /** The start of a race against somebody else: `mate` is there already. */
   race() { this.auto = false; this.line(COUNT); this.intro = true; }
   /** Seconds since the car stands at the start line. A race that has fallen behind makes up the missing ones without a picture. */

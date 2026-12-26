@@ -27,6 +27,7 @@ import { setMicrophones } from '../ui/voice_rows';
 import { Track, WideTrack } from '../world/track';
 import { WIDE } from '../world/wide';
 import { Files } from './files';
+import { touchLayout } from '../ui/device';
 import { FilmMoment } from './film';
 import type { Moment, Opponent } from './frame';
 import { Loading, nextFrame } from './loading';
@@ -58,8 +59,13 @@ export class App {
 
   constructor(readonly canvas: HTMLCanvasElement, readonly p: Params) {
     this.settings = p.ui && !p.test ? loadSettings() : { ...DEFAULT_SETTINGS }; if (p.quality) this.settings.quality = p.quality; if (p.grain !== null) this.settings.grain = p.grain;
+    this.files.compact = touchLayout();
+    if (this.files.compact) Object.assign(this.settings, {
+      quality: 'low', maxPixels: 1280, nativeResolution: false, gearbox: 'auto',
+      hud: true, motionBlur: 0, grain: 0, cameraShake: .38,
+    });
     canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none;outline:none';
-    if (p.ui) this.ui = new UI(document.body, this.settings, { start: tour => this.go(() => this.game?.start(tour)), restart: () => this.go(() => this.game?.restart()), resume: () => this.go(() => this.game?.resume()), pause: () => this.game?.pause(), recover: () => this.go(() => { this.game?.resume(); this.game?.reset(); }), menu: () => this.game?.toMenu(), replay: () => this.game?.replay(), settings: s => this.use(s), fullscreen: () => this.fullscreen(), friend: c => { const code = newCode(); void this.voice.takes(code).then(() => { location.href = '?race=' + code + (c === 'auto' ? '' : '&contact=' + c); }); } }, { test: p.test, localOnly: p.race === null, race: p.race !== null && !p.test ? this.desk() : null, seek: this.seek, voice: p.test || p.race === null ? null : this.voice }); if (this.ui && !p.test && p.race !== null) this.talk(this.ui);
+    if (p.ui) this.ui = new UI(document.body, this.settings, { start: tour => this.go(() => this.game?.start(tour)), restart: () => this.go(() => this.game?.restart()), resume: () => this.go(() => this.game?.resume()), pause: () => this.game?.pause(), endReplay: () => this.game?.endReplay(), changeView: () => this.game?.changeTouchView(), viewName: () => this.game?.camera === 'chase' ? '跟车' : this.game?.camera === 'bonnet' ? '引擎盖' : '挡风玻璃', recover: () => this.go(() => { this.game?.resume(); this.game?.reset(); }), menu: () => this.game?.toMenu(), replay: () => this.game?.replay(), settings: s => this.use(s), fullscreen: () => this.fullscreen(), friend: c => { const code = newCode(); void this.voice.takes(code).then(() => { location.href = '?race=' + code + (c === 'auto' ? '' : '&contact=' + c); }); } }, { test: p.test, localOnly: p.race === null, race: p.race !== null && !p.test ? this.desk() : null, seek: this.seek, voice: p.test || p.race === null ? null : this.voice }); if (this.ui && !p.test && p.race !== null) this.talk(this.ui);
     if (p.ui && !p.test && p.race !== null) this.search(); Online.where = () => { const G = this.game; return G && (G.phase === 'drive' || G.phase === 'countdown') ? (G.car.s - START) / (FINISH - START) : null; };
   }
 
@@ -75,12 +81,12 @@ export class App {
   private stop() { this.dead = true; cancelAnimationFrame(this.raf); this.sound.hide(true); this.link?.dispose(); this.seek.stop(); this.voice.end(); this.watch?.dispose(); }
 
   private async load() {
-    const p = this.p; const loading = new Loading((x, step, detail) => this.ui?.loading(x, step, detail), () => this.files.note, () => this.files.online); this.times = loading.times; if (!navigator.gpu) throw new Unsupported('当前浏览器不支持 WebGPU。'); const gpu = this.gpu = await initGpu(r => this.lost(r)), loader = this.files; loader.onProgress = loading.arrived; await loader.init();
+    const p = this.p; const loading = new Loading((x, step, detail) => this.ui?.loading(x, step, detail), () => this.files.note, () => this.files.online); this.times = loading.times; if (!navigator.gpu) throw new Unsupported('当前浏览器不支持 WebGPU。'); const gpu = this.gpu = await initGpu(r => this.lost(r), this.files.compact), loader = this.files; loader.onProgress = loading.arrived; await loader.init();
     const track = this.track = await loading.run('赛道', 2, async () => { const [a, b] = await Promise.all([loader.pack('stage/track.pack'), loader.pack('stage/run.pack')]), [x, y, z] = await Promise.all([a.get('x'), a.get('y'), a.get('z')]); this.ui?.setTrack(x, y, z, a.meta.length); return (WIDE ? WideTrack : Track).from(a, b); }); if (this.ui) this.ui.board = () => fingerprint(track);
     const S = this.scene = new Scene(gpu, this.canvas, track, p, { w: p.w, h: p.h }); if (p.car) S.R.car.car.folder = p.car; this.stats = new Stats(S.R, this.pace); this.hooks();
     await Promise.all([S.load(loader, loading, p.no), p.audio ? loading.tryRun('音效', 1, () => this.sound.load(loader, WIDE)) : null]);
     if (p.film !== null) { this.film = new FilmMoment(track, p.shot); await this.settleSize(); return; }
-    this.game = new Game(track, null, this.settings); this.game.loadSeat = () => S.R.car.cockpit(loader); if (p.cam === 'cockpit') this.game.requestSeat(); this.game.counts = !p.test && p.race === null; if (p.cam) this.game.camera = this.game.menuCamera = p.cam; await loading.run('着色器编译', 2, () => this.warmUp(x => loading.part('着色器编译', x))); if (p.race !== null) this.meet(); this.use(this.settings); loader.release();
+    this.game = new Game(track, null, this.settings); if (this.files.compact) this.ui?.enableTouch(this.game.input.touch); this.game.loadSeat = () => S.R.car.cockpit(loader); if (p.cam === 'cockpit') this.game.requestSeat(); this.game.counts = !p.test && p.race === null; if (p.cam) this.game.camera = this.game.menuCamera = p.cam; await loading.run('着色器编译', 2, () => this.warmUp(x => loading.part('着色器编译', x))); if (p.race !== null) this.meet(); this.use(this.settings); loader.release();
   }
 
   /** name of the own driver in an online race; how far this page is with loading */
@@ -167,7 +173,7 @@ export class App {
     if (!this.free) return; const P = this.pace, S = this.scene, side = Math.max(S.canvas.clientWidth, S.canvas.clientHeight) * devicePixelRatio, full = side > 2600 ? 3840 : 2560, grow = Math.max(1, Math.min(side, full) / Math.min(side, 2560)), s = this.settings;
     if (P.fits(PRESETS.ultra, .9, 1.6, grow)) { s.quality = 'ultra'; s.maxPixels = full; } else s.quality = P.fits(PRESETS.high, .55) ? 'high' : P.fits(PRESETS.medium, .5, .85) ? 'medium' : 'low'; this.ui?.setSettings(s);
   }
-  private get free() { return !(this.p.test || this.p.quality || this.pace.fixed !== null || chosen()); }
+  private get free() { return !(this.files.compact || this.p.test || this.p.quality || this.pace.fixed !== null || chosen()); }
   /** During a drive: the machine was busy when it was measured and can do more now. Only ever a finer preset. */
   private finer() {
     const P = this.pace, all = ['low', 'medium', 'high', 'ultra'] as const, fits = [() => true, () => P.fits(PRESETS.medium, .5, .85), () => P.fits(PRESETS.high, .55), () => P.fits(PRESETS.ultra, .9, 1.6)], now = all.indexOf(this.settings.quality); if (!this.free) return;
@@ -177,7 +183,7 @@ export class App {
   private begin() {
     const p = this.p, G = this.game; if (this.dead) return;
     if (G) {
-      G.input.attach(window, this.canvas); const unlock = () => this.sound.unlock(); for (const e of ['keydown', 'pointerdown', 'touchend']) addEventListener(e, unlock, true); if (p.test) unlock();
+      G.input.attach(window, this.files.compact ? null : this.canvas); const unlock = () => this.sound.unlock(); for (const e of ['keydown', 'pointerdown', 'touchend']) addEventListener(e, unlock, true); if (p.test) unlock();
       addEventListener('keydown', e => { if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.ui?.modal) this.fullscreen(); }); document.addEventListener('visibilitychange', () => { this.sound.hide(document.hidden); this.pace.fresh(); this.last = 0; this.keepAwake(); }); addEventListener('blur', () => { if (!this.p.test) G.pause('away'); }); addEventListener('pointermove', () => { this.idleMouse = 0; });
       if (p.auto) G.demo(p.s ?? undefined); else if (p.s !== null) { G.demo(p.s); G.auto = false; if (p.ghost) { this.stand(p.s + p.ghost); const c = new Float32Array(STATE_SIZE); storeCar(G.car, c, 0); loadCar(c, 0, this.parked = newCarState()); } this.stand(p.s); if (p.dmg) G.strike(p.dmg); } else if (p.keys) G.start(); if (p.keys) this.robot = new Robot(p.keys); this.ui?.ready(); this.damaged = this.scene.R.car.loadDamage(this.files).catch(e => console.warn('damage will not be seen:', String(e)));
     }

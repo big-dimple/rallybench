@@ -20,11 +20,13 @@
 <style>html,body{margin:0;height:100%;background:#0b0e0d;overflow:hidden;overscroll-behavior:none}#view{position:fixed;inset:0;width:100vw;height:100vh;display:block}noscript{position:fixed;inset:0;display:grid;place-items:center;font:18px/1.5 system-ui,sans-serif;color:#e9e4d8}</style>
 </head>
 <body><canvas id="view" tabindex="-1"></canvas><noscript>本游戏需要开启 JavaScript 和 WebGPU。</noscript>
-<!-- Phones and tablets get a small page of their own, nothing of the game is loaded there. ?pc=1 loads the game in any case. Browsers without WebGPU get a page that names the ones that have it. -->
+<!-- Capability checks run before the asset manifest. -->
 <script type="module">
-import { forced, isHandheld } from '/src/ui/device.ts';
-if (isHandheld() && !forced()) import('/src/ui/handheld.ts'); else if (!navigator.gpu) import('/src/ui/nogpu.ts'); else import('/src/main.ts');
+import { touchLayout } from '/src/ui/device.ts';
+if (navigator.gpu) import('/src/main.ts');
+else if (touchLayout()) import('/src/ui/handheld.ts');
+else import('/src/ui/nogpu.ts');
 </script>
-<script nomodule>document.body.innerHTML = '<p style="font:22px/1.5 sans-serif;color:#efeadd;padding:2em">本游戏仅支持电脑端，且需要浏览器支持 WebGPU。</p>';</script>
+<script nomodule>document.body.innerHTML = '<p style="font:22px/1.5 sans-serif;color:#efeadd;padding:2em">请用支持 WebGPU 的浏览器打开。</p>';</script>
 </body>
 </html>

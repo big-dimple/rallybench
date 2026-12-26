@@ -1,5 +1,5 @@
 /**
- * Phones and tablets cannot drive the stage: there index.html loads the small page of handheld.ts and nothing of the game.
+ * Select the input layout independently of graphics support.
  * Windows, ChromeOS and a Mac are always let in, with or without a mouse and a touch screen. An iPad calls itself Macintosh, but no Mac has a touch screen; an Android tablet may call itself a Linux PC, but it has fingers only.
  */
 export function isHandheld(n: any = navigator, media = (q: string) => matchMedia(q).matches): boolean {
@@ -8,3 +8,6 @@ export function isHandheld(n: any = navigator, media = (q: string) => matchMedia
 }
 /** ?pc=1 loads the game in any case, and so do the addresses of tests and pictures (src/app/params.ts). */
 export const forced = (search = location.search) => /[?&](pc=1(&|$)|film=|shot=|s=|auto=|keys=|test=)/.test(search);
+
+/** Touch is a control scheme, never a reason to reject a capable GPU. */
+export const touchLayout = () => typeof navigator !== 'undefined' && typeof location !== 'undefined' && isHandheld() && !forced();

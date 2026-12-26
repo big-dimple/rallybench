@@ -17,6 +17,8 @@ const ORDER = [/^stage\/(track|run)\./, /^sky\//, /^stage\/(light|ground_light)/
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 export class Files extends Loader {
+  compact = false;
+  private variants = new Set<string>();
   /** files of the list that nobody has asked for */
   get unused() { return this.items.filter(q => !closeUp(q.path) && !this.asked.has(q.path)).map(q => q.path); }
   /** bytes that came over the network and out of the browser's store */
@@ -25,7 +27,10 @@ export class Files extends Loader {
 
   override async init() {
     let list: List; try { const r = await fetch(this.base + 'manifest.json', { cache: 'no-cache' }); if (!r.ok) { void r.body?.cancel(); return; } list = await r.json() as List; } catch { return; }
-    this.part = list.part; this.items = list.files.filter(q => !OWN.test(q.path)); for (const q of this.items) { this.byPath.set(q.path, q); if (!closeUp(q.path)) this.all += q.bytes; } await this.open();
+    this.part = list.part; if (this.compact) for (const q of list.files) {
+      if (q.path.startsWith('mobile/')) this.variants.add(q.path.slice(7));
+    }
+    this.items = list.files.filter(q => !OWN.test(q.path) && (q.path.startsWith('mobile/') ? this.compact : !this.variants.has(q.path))); for (const q of this.items) { this.byPath.set(q.path, q); if (!closeUp(q.path)) this.all += q.bytes; } await this.open();
     this.queue = this.items.filter(q => !closeUp(q.path)).sort((a, b) => rank(a.path) - rank(b.path)); for (const q of this.queue) { const p = new Promise<void>(ok => this.go.set(q.path, ok)).then(() => this.load(q)); p.catch(() => { /* whoever asks for the file hears of it */ }); this.here.set(q.path, p); } for (let i = 0; i < LANES; i++) this.next();
   }
   override get total() { return this.all; }
@@ -36,6 +41,7 @@ export class Files extends Loader {
   get online() { return this.wire; }
 
   override bytes(path: string): Promise<Uint8Array> {
+    if (this.variants.has(path)) path = 'mobile/' + path;
     // not in the list: it does not exist. Asking would be wrong, some web hosts answer with the start page
     const q = this.byPath.get(path); if (!q) return this.all && !OWN.test(path) ? Promise.reject(new Error(`404 ${this.base}${path}`)) : super.bytes(path); this.asked.add(path); let p = this.here.get(path);
     // whoever has the bytes keeps them, not this list; a second question reads the file from the store again

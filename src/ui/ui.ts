@@ -11,7 +11,9 @@ import './typeface.css';
 import './ui.css';
 import { LEG, TOUR } from '../game/stage';
 import type { HudState, Phase, Settings } from '../types';
-import { isHandheld } from './device';
+import { touchLayout } from './device';
+import { TouchLayer } from './touch';
+import type { TouchDrive } from '../game/touch';
 import { Flag, Txt, h } from './dom';
 import { loadDriver, saveDriver, type Driver } from './driver';
 import { EntryForm } from './entry';
@@ -33,13 +35,13 @@ import { Scores, server, type Table } from '../net/scores';
 import type { Seeker } from '../net/seek';
 import { isWheel } from '../game/wheel';
 import { wheelPage } from './wheel';
-import { saveSettings } from './settings';
+import { saveSettings, ROWS } from './settings';
 import { TimesPage, standing } from './times';
 import { VoiceEntry, voiceKeys } from './voice';
 import { VOICE_ROWS } from './voice_rows';
 import { List, SettingsRows, Switch, enter, fullButton, hint, longer, type Item, type Nav } from './widgets';
 
-export interface UIEvents { start(tour?: boolean): void; restart(): void; resume(): void; pause?(): void; recover?(): void; menu(): void; replay(): void; settings(s: Settings): void; fullscreen(): void; /** a room for an online race, with contact between the cars or without */ friend?(contact: Contact): void }
+export interface UIEvents { start(tour?: boolean): void; restart(): void; resume(): void; pause?(): void; changeView?(): void; viewName?(): string; endReplay?(): void; recover?(): void; menu(): void; replay(): void; settings(s: Settings): void; fullscreen(): void; /** a room for an online race, with contact between the cars or without */ friend?(contact: Contact): void }
 /** test: nobody plays. The entry form stays away, no time is kept. Missing = the browser decides: one without a window or steered by a program belongs to a test. */
 export interface UIOptions { test?: boolean; localOnly?: boolean; /** table of the world, only for tests of the interface */ table?: Table; /** this page is an online race: a room instead of the menu */ race?: RaceDesk | null; /** the search for an opponent whom nobody knows, missing = only friends can meet */ seek?: Seeker | null; /** the voice chat with the other one, missing = there is none */ voice?: VoiceDesk | null }
 /** pad = the button of a gamepad, not a key */
@@ -67,6 +69,13 @@ export class UI {
   /** Number of the physics and the stage, fingerprint() of src/game/record.ts: which table of the world belongs to this game. Asked for when the table is needed for the first time. */
   board: (() => number) | null = null;
 
+  private readonly mobile = touchLayout();
+  private touchLayer?: TouchLayer;
+  enableTouch(controls: TouchDrive) {
+    this.touchLayer = new TouchLayer(controls, () => this.on.pause?.(), () => this.on.endReplay?.());
+    this.el.append(this.touchLayer.el);
+  }
+
   constructor(readonly root: HTMLElement, settings: Settings, private on: UIEvents, o: UIOptions = {}) {
     this.test = o.test ?? robot();
     this.localOnly = o.localOnly ?? false;
@@ -74,7 +83,7 @@ export class UI {
       this.driver.entered = true;
       saveDriver(this.driver);
     }
-    this.race = o.race ?? null; this.seek = this.race?.seek ?? o.seek ?? null; this.voice = this.hud.voice = o.voice ?? null; this.race?.called(this.driver.name); this.mate = this.race && new Arrival(this.race); this.load = loadPage(this.mate); this.scores = new Scores(o.table ?? server); this.s = { ...settings }; if (isHandheld()) this.el.dataset.input = 'touch'; this.el.append(this.hud.el, this.load.el); root.append(this.el); this.apply(); this.show('loading'); if (!this.test && !this.localOnly) this.online = new Online((n, race, looking) => { this.people(n ?? 0, looking); if (race) this.friends(); });
+    this.race = o.race ?? null; this.seek = this.race?.seek ?? o.seek ?? null; this.voice = this.hud.voice = o.voice ?? null; this.race?.called(this.driver.name); this.mate = this.race && new Arrival(this.race); this.load = loadPage(this.mate); this.scores = new Scores(o.table ?? server); this.s = { ...settings }; if (this.mobile) { this.el.classList.add('phone'); this.el.dataset.input = 'touch'; this.hud.touchscreen = true; } this.el.append(this.hud.el, this.load.el); root.append(this.el); this.apply(); this.show('loading'); if (!this.test && !this.localOnly) this.online = new Online((n, race, looking) => { this.people(n ?? 0, looking); if (race) this.friends(); });
     this.hud.pauseButton.addEventListener('click', () => { if (!this.modal) this.on.pause?.(); });
     this.resize(); addEventListener('resize', this.resize); addEventListener('keydown', this.keydown, true); addEventListener('keyup', this.keyup, true); addEventListener('pointermove', this.pointer, true); addEventListener('gamepadconnected', this.plugged); addEventListener('gamepaddisconnected', this.unplugged); document.addEventListener('fullscreenchange', this.whole); if (this.race) { if (!this.test) tune(); addEventListener('pointerdown', tune, true); addEventListener('keydown', tune, true); }
     const tick = () => { this.raf = this.isReady ? 0 : requestAnimationFrame(tick); this.load.tick(); if (this.race && !this.dead) { this.station(); for (const q of this.pages) q.live?.(this.last!); this.pad(); } }; tick();
@@ -102,6 +111,7 @@ export class UI {
   /** Every frame. rate = speed of the replay (game.playRate), only to name it. */
   update(s: HudState, rate = 1) {
     if (this.dead || !this.isReady) return;
+    this.touchLayer?.update(s.phase === 'drive' || s.phase === 'countdown', s.gear < 0);
     if (s.padDriving && !this.pages.length) this.device(true);
     this.last = s; if (s.phase !== this.phase || !!s.held !== this.isHeld) this.enter(s.phase, s); if (this.race) this.station(); else this.hunt(); for (const q of this.pages) q.live?.(s); if (this.due && performance.now() > this.due) this.finish(s); if (this.pages.length) this.pad(); if (!this.pages.length || this.isHeld) { this.hud.race = this.race?.view ?? null; if (this.race) this.hud.mate = apart(nameOf(this.race.view), this.driver.name, this.race); this.hud.update(s, rate); }
     const cursor = this.pages.length > 0 || performance.now() - this.moved < 1500; if (cursor !== this.cursor) { this.cursor = cursor; document.documentElement.style.cursor = cursor ? '' : 'none'; }
@@ -110,11 +120,13 @@ export class UI {
   /** Something that cannot be repaired. */
   fatal(title: string, text: string) { this.stop(fatalPage(title, [text])); }
   /** The browser has no WebGPU or no usable graphics card. */
-  unsupported(reason = '') { this.stop(fatalPage('', [], reason)); }
+  unsupported(reason = '') {
+    this.stop(this.mobile ? fatalPage('当前设备暂时跑不动', ['这条赛道需要 WebGPU。可以换用系统浏览器，或在电脑上打开。'], reason) : fatalPage('', [], reason));
+  }
   deviceLost(reason = '') { this.stop(fatalPage('显卡连接已断开', ['显卡驱动可能刚重启，或浏览器收回了 GPU 上下文。', '你的最佳成绩已安全保存。如果反复出现，请在设置里调低画质档位。'], reason)); }
-  private stop(el: HTMLElement) { this.dead = this.isReady = true; this.online?.dispose(); this.pages = []; this.el.replaceChildren(el); this.show('fatal'); document.documentElement.style.cursor = ''; el.querySelector('button')?.focus(); }
+  private stop(el: HTMLElement) { this.touchLayer?.dispose(); this.dead = this.isReady = true; this.online?.dispose(); this.pages = []; this.el.replaceChildren(el); this.show('fatal'); document.documentElement.style.cursor = ''; el.querySelector('button')?.focus(); }
 
-  dispose() { cancelAnimationFrame(this.raf); this.online?.dispose(); this.isReady = true; removeEventListener('resize', this.resize); removeEventListener('keydown', this.keydown, true); removeEventListener('keyup', this.keyup, true); removeEventListener('pointermove', this.pointer, true); removeEventListener('gamepadconnected', this.plugged); removeEventListener('gamepaddisconnected', this.unplugged); removeEventListener('pointerdown', tune, true); removeEventListener('keydown', tune, true); document.removeEventListener('fullscreenchange', this.whole); this.el.remove(); document.documentElement.style.fontSize = document.documentElement.style.cursor = ''; }
+  dispose() { this.touchLayer?.dispose(); cancelAnimationFrame(this.raf); this.online?.dispose(); this.isReady = true; removeEventListener('resize', this.resize); removeEventListener('keydown', this.keydown, true); removeEventListener('keyup', this.keyup, true); removeEventListener('pointermove', this.pointer, true); removeEventListener('gamepadconnected', this.plugged); removeEventListener('gamepaddisconnected', this.unplugged); removeEventListener('pointerdown', tune, true); removeEventListener('keydown', tune, true); document.removeEventListener('fullscreenchange', this.whole); this.el.remove(); document.documentElement.style.fontSize = document.documentElement.style.cursor = ''; }
 
   // ------------------------------------------------------------------ pages
   private show(name: string) { this.el.dataset.page = name; }
@@ -123,7 +135,8 @@ export class UI {
     for (const q of this.pages) q.el.remove(); this.pages = []; this.cover = this.asks = null;
     if (held) { this.open(this.heldPage(s)); return; } if (p === 'menu') this.open(this.race ? this.roomPage(this.race) : this.menuPage(s)); else if (p === 'pause') { this.open(this.pausePage(s)); if (s.pauseReason === 'restart') this.discard(s, false, true); } else if (p === 'finish' && this.known(s)) this.finish(s); else { this.show('drive'); (document.activeElement as HTMLElement | null)?.blur?.(); this.hud.touch(); if (p === 'finish') { this.due = performance.now() + STAND; this.send(s); } }
   }
-  private open(p: Page) { this.pages.at(-1)?.el.classList.add('under'); this.pages.push(p); this.el.append(p.el); this.show(p.name); this.held = this.buttons(); p.open(); }
+  private open(p: Page) { this.pages.at(-1)?.el.classList.add('under'); this.pages.push(p); if (this.mobile && p.name === 'entry') p.el.append(this.backHint());
+    this.el.append(p.el); this.show(p.name); this.held = this.buttons(); p.open(); }
   private close() { if (this.pages.length < 2) return; this.pages.pop()!.el.remove(); this.uncover(); }
   /** What lies below the page that has gone comes up again; nothing = the drive goes on. */
   private uncover() { const top = this.pages.at(-1); this.held = this.buttons(); if (!top) { this.show(this.isReady ? 'drive' : 'loading'); return; } top.el.classList.remove('under'); this.show(top.name); top.open(); }
@@ -150,13 +163,13 @@ export class UI {
       ...(this.rooms ? [this.toRace] : []), this.rename(),
       { label: '本机成绩', run: () => this.open(this.timesPage()) },
       { label: '设置', run: () => this.open(this.settingsPage()) },
-      { label: '按键说明', run: () => this.open(this.controls()) },
+      ...(this.mobile ? [] : [{ label: '按键说明', run: () => this.open(this.controls()) }]),
     ], 590);
     const k = list.items.findIndex(q => q.label === at);
     if (k > 0) list.select(k, false);
     const header = h('header', '', h('h1', '', '淀山湖土菜馆之路'),
-      h('p', 'itinerary', '穿过秋林，到店自动调头，回村接饭友。'),
-      h('p', 'touch', '驾驶需要键盘或手柄。'), people.el);
+      h('p', 'itinerary', this.mobile ? '左手转向，右手油门和刹车' : '穿过秋林，到店自动调头，回村接饭友。'),
+      people.el);
     const page = this.side('menu', header, list, () => {}, [this.gpu ? slowGpuNote(this.gpu) : null], this.full()), open = page.open;
     const guide = h('span', 'quick-drive', hint('W A S D', '或方向键驾驶'), hint('', '驾驶', 'RT LT 左摇杆'));
     page.el.querySelector('.hints')?.append(guide);
@@ -263,10 +276,11 @@ export class UI {
         { label: '继续比赛', run: () => this.on.resume() },
         ...(this.on.recover && s.countdown <= 0 ? [{ label: '回到赛道', note: '+5 秒', run: this.on.recover }] : []),
         { label: s.leg === undefined ? '重开赛段' : '重跑全程', run: () => this.discard(s, false) },
-        this.rename(),
+        ...(this.mobile && this.on.changeView ? [{ label: '切换视角', note: this.on.viewName?.(), run: this.on.changeView }] : []),
+        ...(this.mobile ? [] : [this.rename()]),
         ...(on ? [{ label: '停止匹配', note: waited(v.time), run: () => this.seek!.stop() }] : []),
         { label: '设置', run: () => this.open(this.settingsPage()) },
-        { label: '按键说明', run: () => this.open(this.controls()) },
+        ...(this.mobile ? [] : [{ label: '按键说明', run: () => this.open(this.controls()) }]),
         { label: '返回主菜单', run: () => this.discard(s, true) },
       ];
     }, list = new List(items(), 535, 68);
@@ -287,7 +301,7 @@ export class UI {
     if (this.race && r) { const page = this.resultPage(this.race, s); page.el.classList.toggle('fresh', !again); if (!again) this.guard = performance.now() + 800; this.open(page); return; }
     const c = card(s, this.map, this.s.units, r?.driver === 'computer' ? '电脑' : this.entry?.name ?? this.driver.name, !!this.world); void this.world?.then(() => { const b = this.scores.table, t = r ? cut(r.time) : 0, best = this.scores.best(this.driver.name), tag = this.scores.tag(this.driver.id, this.driver.name); if (!b) return c.world(null); const known = best !== null && best < t, w = standing(b, known ? best : t, tag); c.world(w, known); });
     let copied = '复制成绩'; const say = (t: string) => { copied = t; setTimeout(() => { copied = '复制成绩'; }, 1600); };
-    const items = (): Item[] => [{ label: '再跑一趟', run: () => this.on.restart() }, ...(s.leg === undefined && this.localOnly ? [{ label: '挑战全程', note: distance(TOUR, this.s.units), run: () => this.on.start(true) }] : []), ...(this.rooms && this.racers ? [{ ...this.toRace, note: this.racers }] : []), { label: '观看回放', run: () => this.on.replay() }, { id: 'copy', label: copied, run: () => { (navigator.clipboard?.writeText(c.text) ?? Promise.reject()).then(() => say('已复制'), () => say('剪贴板不可用')); } }, { label: '本机成绩', run: () => this.open(this.timesPage(this.entry)) }, this.rename(), { label: '返回主菜单', run: () => this.on.menu() }], list = new List(items());
+    const items = (): Item[] => [{ label: '再跑一趟', run: () => this.on.restart() }, ...(s.leg === undefined && this.localOnly ? [{ label: '挑战全程', note: distance(TOUR, this.s.units), run: () => this.on.start(true) }] : []), ...(this.rooms && this.racers ? [{ ...this.toRace, note: this.racers }] : []), { label: '观看回放', run: () => this.on.replay() }, ...(this.mobile ? [] : [{ id: 'copy', label: copied, run: () => { (navigator.clipboard?.writeText(c.text) ?? Promise.reject()).then(() => say('已复制'), () => say('剪贴板不可用')); } }]), { label: '本机成绩', run: () => this.open(this.timesPage(this.entry)) }, this.rename(), { label: '返回主菜单', run: () => this.on.menu() }], list = new List(items());
     const page = this.side('finish', null, list, () => this.on.menu(), [c.el]); page.live = () => { list.set(items()); }; page.el.classList.toggle('fresh', !again); if (!again) this.guard = performance.now() + 800; this.open(page);   // a hand still on the handbrake must not start the stage again
   }
   /** A list on the left. `links` = more places to choose after the last entry, in the order of the arrow keys; what is not yet on the screen is put on the page. */
@@ -301,9 +315,11 @@ export class UI {
     return { name, el: h('section', 'page side ' + name, title, list.el, h('footer', 'hints', hint('↑ ↓', '选择', '摇杆'), hint('Enter', '确定', 'A')), ...extra, ...links), open: () => { if (on) on.focus({ preventScroll: true }); else list.select(list.index); }, nav };
   }
   /** The button in the upper right corner; a phone that knows no full screen gets none. */
-  private full() { return document.fullscreenEnabled ? [fullButton(() => this.on.fullscreen())] : []; }
+  private full() { return !this.mobile && document.fullscreenEnabled ? [fullButton(() => this.on.fullscreen())] : []; }
   private settingsPage(): Page {
-    const help = h('p', 'help'), rows = new SettingsRows(this.s, s => this.change(s), r => { help.textContent = r.help; }, this.voice ? [] : VOICE_ROWS);
+    const mobileKeys = ['guidance', 'steeringHelp', 'ghost', 'volume', 'engineVolume', 'effectsVolume'];
+    const hidden = this.mobile ? ROWS.filter(r => !mobileKeys.includes(r.key)) : this.voice ? [] : VOICE_ROWS;
+    const help = h('p', 'help'), rows = new SettingsRows(this.s, s => this.change(s), r => { help.textContent = r.help; }, hidden);
     return { name: 'settings', el: h('section', 'page plate settings', h('header', '', h('h2', '', '设置'), help), longer(h('div', 'body', rows.el)), h('footer', 'hints', hint('↑ ↓', '选择', '摇杆'), hint('← →', '调整', '摇杆'), this.backHint())), open: () => rows.select(rows.index), nav: n => n === 'back' ? (this.close(), true) : rows.nav(n) };
   }
   private controls(): Page { return this.plain('controls plate', controlsPage(!!this.race, this.voice ? voiceKeys(this.voice.view) : [])); }
@@ -320,11 +336,12 @@ export class UI {
 
   // ------------------------------------------------------------------ input
   /** The hints name keys or buttons, depending on what was used last. */
-  private device(pad: boolean) { const n = pad ? 'pad' : 'keys'; if (this.el.dataset.input !== n) { this.el.dataset.input = n; this.hud.pad = pad; } }
+  private device(pad: boolean) { if (this.mobile) return; const n = pad ? 'pad' : 'keys'; if (this.el.dataset.input !== n) { this.el.dataset.input = n; this.hud.pad = pad; } }
   private plugged = () => this.device(true);
   private unplugged = () => { if (!navigator.getGamepads?.().some(p => p?.connected)) this.device(false); };
   private whole = () => { this.el.classList.toggle('whole', !!document.fullscreenElement); };
   private keydown = (e: KeyboardEvent) => {
+    if (this.mobile && e.isComposing) return;
     this.device(false); this.hud.touch(); const top = this.pages.at(-1); if (top instanceof EntryForm) return this.write(top, e); const n = KEYS[e.code], own = this.mine.has(e.code), stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (top?.name === 'pause' && e.code === 'KeyP' && !e.metaKey && !e.ctrlKey && !e.altKey) {
       stop(); this.mine.add(e.code); if (!e.repeat) this.on.resume(); return;
@@ -357,7 +374,7 @@ export class UI {
   private pointer = () => {
     this.moved = performance.now();
     this.hud.touch();
-    if (!this.modal && this.on.pause && !this.race) this.hud.showPause();
+    if (!this.mobile && !this.modal && this.on.pause && !this.race) this.hud.showPause();
   };
 
   private buttons(): Set<Nav> {

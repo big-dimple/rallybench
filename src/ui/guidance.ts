@@ -21,10 +21,15 @@ export function slowForBend(q: Note, speed: number, braking: boolean) {
 
 /** One prompt at a time. Warnings about leaving the road have priority
  * and live in the normal alarm area, above this unobtrusive strip. */
-export function drivingTip(s: HudState, stopped: number, pad: boolean, automatic: boolean) {
+export function drivingTip(s: HudState, stopped: number, pad: boolean, automatic: boolean, touch = false) {
   const gas = pad ? 'RT' : 'W 或 ↑', brake = pad ? 'LT' : 'S 或 ↓', hand = pad ? ' A 键' : '空格键';
   const c = s.controls;
   if (s.phase !== 'drive' || s.wrongWay || s.offRoad) return '';
+  if (touch) {
+    if (s.stuck) return '车卡住了？暂停后选「回到赛道」';
+    if (s.gear < 0) return '倒车中，按油门切回前进';
+    return stopped >= 1.35 && (!c || c.throttle < .1) ? '按住右侧油门起步' : '';
+  }
   if (s.speed < 3 && c && c.handbrake > .4) return '松开' + hand + '，解除手刹';
   if (s.stuck) return '车卡住了？按 ' + (pad ? 'Y' : 'R') + ' 回到赛道（+5 秒）';
   if (s.gear < 0) return automatic ? '正在倒车，松开 ' + brake + '，按住 ' + gas + ' 前进' : '倒挡中，按 ' + (pad ? 'RB' : 'E') + ' 升挡';

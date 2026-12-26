@@ -1,6 +1,7 @@
 /** Keyboard, mouse and gamepads, all at once: whoever does more wins. Keys are read by their place on the keyboard, so W A S D works on every layout. */
 import type { DriveInput } from '../types.ts';
 import { Wheel, calibrated, isWheel } from './wheel.ts';
+import { TouchDrive } from './touch.ts';
 import { newInput } from '../physics/driver.ts';
 import { clamp } from './mat.ts';
 
@@ -21,6 +22,7 @@ export class Input {
   private activePad = -1;
   private pads = new Map<number, { held: Set<number>; pressed: boolean[] }>();
   readonly drive: DriveInput = newInput();
+  readonly touch = new TouchDrive();
   /** true while a stick or trigger is in use */
   analogSteer = false; analogPedals = false;
   /** view: to the right, up (rad), backwards, zoom (1 = as set) */
@@ -45,7 +47,7 @@ export class Input {
       this.down.add(e.code); if (e.repeat) return; this.fresh.add(e.code); const a = KEYS[e.code]; if (a) this.queue.push(a);
     });
     // macOS says nothing about keys that are let go while Cmd is down: better none is held then than one for ever
-    on(win, 'keyup', (e: KeyboardEvent) => { this.down.delete(e.code); if (e.key === 'Meta') this.down.clear(); }); on(win, 'blur', () => { this.down.clear(); this.fresh.clear(); this.drag = false; }); if (win.document) on(win.document, 'visibilitychange', () => { if (win.document.hidden) this.queue.push('away'); });
+    on(win, 'keyup', (e: KeyboardEvent) => { this.down.delete(e.code); if (e.key === 'Meta') this.down.clear(); }); on(win, 'blur', () => { this.down.clear(); this.fresh.clear(); this.drag = false; this.touch.clear(); }); if (win.document) on(win.document, 'visibilitychange', () => { if (win.document.hidden) this.queue.push('away'); });
     on(win, 'blur', () => { this.focused = false; if (this.enabled) this.queue.push('away'); this.wheel.reset(); });
     on(win, 'focus', () => { this.focused = true; });
     on(win, 'gamepaddisconnected', (e: GamepadEvent) => {
@@ -61,7 +63,7 @@ export class Input {
   }
   dispose() { this.off.forEach(f => f()); this.off = []; this.down.clear(); this.fresh.clear(); }
   /** Forget everything that is held down. */
-  clear() { this.down.clear(); this.fresh.clear(); this.queue.length = 0; this.actions.clear(); }
+  clear() { this.touch.clear(); this.down.clear(); this.fresh.clear(); this.queue.length = 0; this.actions.clear(); }
   has(...k: string[]) { for (const q of k) if (this.down.has(q) || this.fresh.has(q)) return true; return false; }
   /** −1, 0 or 1. Both sides at once: the key that was pressed last counts, so a quick change from one side to the other does not wait for the first finger. */
   private side() { let x = 0; for (const q of this.fresh) x = SIDE[q] ?? x; for (const q of this.down) x = SIDE[q] ?? x; return x; }
@@ -70,6 +72,11 @@ export class Input {
   poll(dt: number) {
     const o = this.drive, L = this.look; this.actions.clear(); for (const a of this.queue) this.actions.add(a); this.queue.length = 0; this.analogSteer = this.analogPedals = false;
     let steer = this.enabled ? this.side() : 0, gas = this.enabled && this.has('ArrowUp', 'KeyW') ? 1 : 0, brake = this.enabled && this.has('ArrowDown', 'KeyS') ? 1 : 0, hand = this.enabled && this.has('Space') ? 1 : 0, lx = (this.has('KeyL') ? 1 : 0) - (this.has('KeyJ') ? 1 : 0), ly = (this.has('KeyI') ? 1 : 0) - (this.has('KeyK') ? 1 : 0), back = this.has('KeyV', 'KeyB'); this.fresh.clear();
+    if (this.enabled) {
+      steer = this.touch.steer || steer;
+      gas = Math.max(gas, this.touch.gas);
+      brake = Math.max(brake, this.touch.brake);
+    }
     const pads = this.enabled && typeof navigator !== 'undefined' ? navigator.getGamepads?.() ?? [] : [];
     const armed = this.wheel.active, wheel = this.focused && this.enabled ? this.wheel.poll(pads) : null;
     this.padDriving = false;

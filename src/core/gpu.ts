@@ -4,7 +4,7 @@ export class Unsupported extends Error {}
 
 export interface Gpu { device: GPUDevice; queue: GPUQueue; adapter: GPUAdapter; bc: boolean; timestamps: boolean; canvasFormat: GPUTextureFormat; name: string }
 
-export async function initGpu(onLost: (reason: string) => void): Promise<Gpu> {
+export async function initGpu(onLost: (reason: string) => void, mobile = false): Promise<Gpu> {
   if (!('gpu' in navigator)) throw new Unsupported('当前浏览器不支持 WebGPU。');
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }) ?? await navigator.gpu.requestAdapter();
   if (!adapter) throw new Unsupported('没有找到支持 WebGPU 的显卡。');
@@ -16,7 +16,10 @@ export async function initGpu(onLost: (reason: string) => void): Promise<Gpu> {
     maxSampledTexturesPerShaderStage: up(l.maxSampledTexturesPerShaderStage, 48), maxColorAttachmentBytesPerSample: up(l.maxColorAttachmentBytesPerSample, 64), maxBindingsPerBindGroup: up(l.maxBindingsPerBindGroup, 1000),
     maxComputeWorkgroupStorageSize: up(l.maxComputeWorkgroupStorageSize, 32768), maxComputeInvocationsPerWorkgroup: up(l.maxComputeInvocationsPerWorkgroup, 512), maxInterStageShaderVariables: up(l.maxInterStageShaderVariables, 28),
   };
-  if (l.maxSampledTexturesPerShaderStage < 32) throw new Unsupported(`游戏至少需要 32 个贴图槽，当前浏览器只提供 ${l.maxSampledTexturesPerShaderStage} 个。请用新版 Chrome 重试。`);
+  // The largest mobile pipeline is frame + car + glass + cracks (24).
+  // Keep the original limit for desktop and its full cockpit views.
+  const slots = mobile ? 24 : 32;
+  if (l.maxSampledTexturesPerShaderStage < slots) throw new Unsupported(`这条赛道需要 ${slots} 个贴图槽，当前浏览器只提供 ${l.maxSampledTexturesPerShaderStage} 个。`);
   const features = [...need, ...want.filter(f => adapter.features.has(f))];
   const device = await adapter.requestDevice({ requiredFeatures: features, requiredLimits });
   device.lost.then(i => { if (i.reason !== 'destroyed') onLost(i.message); });

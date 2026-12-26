@@ -26,6 +26,7 @@ export class Hud {
   /** the player holds a gamepad: the texts name its buttons */
   pad = false;
   guidance = true;
+  touchscreen = false;
   automatic = true;
   readonly pauseButton = h('button', 'mouse-pause', h('i'), '暂停');
   private pauseUntil = 0;
@@ -102,7 +103,7 @@ export class Hud {
     const stop = go && (s.leg === 1 || s.leg === 2);
     this.start.el.classList.toggle('stop', stop);
     this.handoff.set(!stop ? '' : s.leg === 1 ? '饭友还在村口，回去接他' : '人齐了，去土菜馆开饭');
-    this.turnInfo.set(stop ? '已自动调头  ·  ' + (ready ? '保持油门' : '按住 ' + (this.pad ? 'RT' : 'W 或 ↑') + ' 起步') : '');
+    this.turnInfo.set(stop ? '已自动调头  ·  ' + (ready ? '保持油门' : this.touchscreen ? '按住油门出发' : '按住 ' + (this.pad ? 'RT' : 'W 或 ↑') + ' 起步') : '');
     // time
     this.time.set(Math.min(s.time, 599.9) * 10); this.penOn.set(s.penalties > 0); if (s.penalties > 0) this.pen.set(`+${s.penalties.toFixed(0)} 秒`); this.noBest.set(!s.best); if (s.best) this.best.set(clock(s.best));
     let n = 0; for (let i = 0; i < s.splits.length; i++) if (s.splits[i].time > 0) n++;
@@ -139,18 +140,18 @@ export class Hud {
     this.aOn.set(alarm);
     if (drive && s.wrongWay) {
       this.aText.set('方向反了');
-      this.aHelp.set(`掉头继续，或按 ${key} 回到赛道（+5 秒）`);
+      this.aHelp.set(this.touchscreen ? '掉头继续，或暂停后选「回到赛道」' : `掉头继续，或按 ${key} 回到赛道（+5 秒）`);
     } else if (lost) {
       this.aText.set(s.stuck ? '车卡住了' : '驶离赛道');
-      this.aHelp.set(`沿路肩开回来，或按 ${key} 复位（+5 秒）`);
+      this.aHelp.set(this.touchscreen ? '沿路肩开回来，或暂停后选「回到赛道」' : `沿路肩开回来，或按 ${key} 复位（+5 秒）`);
     } else if (back) {
       this.aText.set('已回到赛道');
-      this.aHelp.set(`罚时 +${this.more.toFixed(0)} 秒` + (s.speed < 1 && this.guidance ? '  ·  按住 ' + (this.pad ? 'RT' : 'W 或 ↑') + ' 起步' : ''));
+      this.aHelp.set(`罚时 +${this.more.toFixed(0)} 秒` + (s.speed < 1 && this.guidance ? this.touchscreen ? '  ·  按住油门起步' : '  ·  按住 ' + (this.pad ? 'RT' : 'W 或 ↑') + ' 起步' : ''));
     }
     if (!drive || s.speed > .65) this.stillSince = -1;
     else if (this.stillSince < 0 || this.stillSince > s.time) this.stillSince = s.time;
     const still = this.stillSince < 0 ? 0 : s.time - this.stillSince;
-    this.tip.set(!alarm && this.guidance && !s.seat ? drivingTip(s, still, this.pad, this.automatic) : '');
+    this.tip.set(!alarm && this.guidance && !s.seat ? drivingTip(s, still, this.pad, this.automatic, this.touchscreen) : '');
     this.el.classList.toggle('recovering', alarm);
   }
 
