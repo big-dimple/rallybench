@@ -102,7 +102,12 @@
 .phone .fatal .again { min-height: 44px; font-size: 16px; }
 
 @media (orientation: portrait) {
-  .ui.phone { --btn: clamp(58px,17vw,95px); --strip: clamp(46px,6.5vh,58px); }
+  .ui.phone {
+    --btn: clamp(58px,17vw,95px);
+    --strip: clamp(46px,6.5vh,58px);
+    /* Leave room to grip the phone below both thumbs, including on short screens. */
+    --grip-gap: max(calc(var(--sb) + 92px), min(20%, 210px));
+  }
   .ui.phone:is([data-page=menu],[data-page=pause],[data-page=confirm],[data-page=finish])::before {
     background: linear-gradient(0deg,#060a09ed 4%,#0b0e0dc7 36%,#090e0c16 75%);
   }
@@ -116,10 +121,12 @@
   .phone .map svg, .phone .map .car { display: none; }
   .phone .map :is(.route,.togo) { margin-top: 0; text-align: right; }
   .phone .hud .note, .phone .hud .clock:not(.stop) { top: calc(var(--st) + 100px); }
-  .phone .hud .drive-tip { bottom: calc(var(--sb) + var(--btn) * 1.35 + 39px); }
-  .phone .hud .cluster { bottom: calc(var(--sb) + var(--btn) * 1.34); }
-  .phone .hud .clock.stop { bottom: calc(var(--sb) + var(--btn) * 1.4); }
-  .phone .road-touch :is(.steer-pair,.pedal-pair) { gap: 7px; }
+  .phone .hud .drive-tip { bottom: var(--sb); }
+  .phone .hud .cluster { bottom: calc((var(--grip-gap) + var(--sb)) / 2 - 5px); }
+  .phone .hud .clock.stop { bottom: calc((var(--grip-gap) + var(--sb) - 49px) / 2); }
+  .phone .road-touch :is(.steer-pair,.pedal-pair) {
+    bottom: var(--grip-gap); height: calc(var(--btn) * 1.21); align-items: center; gap: 7px;
+  }
   .phone .road-touch .steer-pair { left: var(--sl); }
   .phone .road-touch .pedal-pair { right: var(--sr); }
   .phone .side.finish { display: flex; flex-direction: column-reverse; justify-content: safe center; gap: 12px; }
