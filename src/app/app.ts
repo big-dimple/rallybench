@@ -1,3 +1,4 @@
+import { toggleFull } from '../ui/fullscreen';
 /**
  * The application: start, loading, one loop, settings, pause, end. docs/app.md describes the whole.
  *
@@ -83,7 +84,7 @@ export class App {
   private async load() {
     const p = this.p; const loading = new Loading((x, step, detail) => this.ui?.loading(x, step, detail), () => this.files.note, () => this.files.online); this.times = loading.times; if (!navigator.gpu) throw new Unsupported('当前浏览器不支持 WebGPU。'); const gpu = this.gpu = await initGpu(r => this.lost(r), this.files.compact), loader = this.files; loader.onProgress = loading.arrived; await loader.init();
     const track = this.track = await loading.run('赛道', 2, async () => { const [a, b] = await Promise.all([loader.pack('stage/track.pack'), loader.pack('stage/run.pack')]), [x, y, z] = await Promise.all([a.get('x'), a.get('y'), a.get('z')]); this.ui?.setTrack(x, y, z, a.meta.length); return (WIDE ? WideTrack : Track).from(a, b); }); if (this.ui) this.ui.board = () => fingerprint(track);
-    const S = this.scene = new Scene(gpu, this.canvas, track, p, { w: p.w, h: p.h }); if (this.ui) S.R.car.car.setPlate(this.ui.driverName); if (p.car) S.R.car.car.folder = p.car; this.stats = new Stats(S.R, this.pace); this.hooks();
+    const S = this.scene = new Scene(gpu, this.canvas, track, p, { w: p.w, h: p.h }, this.files.compact); if (this.ui) S.R.car.car.setPlate(this.ui.driverName); if (p.car) S.R.car.car.folder = p.car; this.stats = new Stats(S.R, this.pace); this.hooks();
     await Promise.all([S.load(loader, loading, p.no), p.audio ? loading.tryRun('音效', 1, () => this.sound.load(loader, WIDE)) : null]);
     if (p.film !== null) { this.film = new FilmMoment(track, p.shot); await this.settleSize(); return; }
     this.game = new Game(track, null, this.settings); if (this.files.compact) this.ui?.enableTouch(this.game.input.touch); this.game.loadSeat = () => S.R.car.cockpit(loader); if (p.cam === 'cockpit') this.game.requestSeat(); this.game.counts = !p.test && p.race === null; if (p.cam) this.game.camera = this.game.menuCamera = p.cam; await loading.run('着色器编译', 2, () => this.warmUp(x => loading.part('着色器编译', x))); if (p.race !== null) this.meet(); this.use(this.settings); loader.release();
@@ -240,7 +241,7 @@ export class App {
   /** New settings, also while driving. */
   use(s: Settings) { this.settings = { ...s }; if (this.p.grain !== null) this.settings.grain = this.p.grain; this.preset(); this.game?.setSettings(this.settings); this.sound.settings(this.settings); this.voice.settings(this.settings); this.settle = SETTLE; }
   private toggleHud() { const s = { ...this.settings, hud: !this.settings.hud }; this.settings = s; this.ui?.setSettings(s); saveSettings(s); this.game?.setSettings(s); }
-  private fullscreen() { const d = document, nav = navigator as any; if (d.fullscreenElement) { nav.keyboard?.unlock?.(); d.exitFullscreen().catch(() => {}); } else d.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => nav.keyboard?.lock?.(['Escape'])).catch(() => {}); }
+  private fullscreen() { return toggleFull(this.files.compact); }
   /** The mouse pointer goes away while driving. */
   private mouse(dt: number) { const hide = !this.ui?.modal && (this.idleMouse += dt) > 1.5; const c = hide ? 'none' : ''; if (this.canvas.style.cursor !== c) this.canvas.style.cursor = c; }
   /** The screen must not go dark while somebody drives with a gamepad. */

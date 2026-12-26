@@ -56,7 +56,7 @@ export class Renderer {
     const F2 = 2; this.pass1 = layoutOf(gpu, 'pass', [tex(0, 'float', '2d', F2), tex(1, 'depth', '2d', F2), tex(2, 'float', '2d', F2)]); this.taaLayout = layoutOf(gpu, 'taa', [tex(0, 'float', '2d', F2), tex(1, 'depth', '2d', F2), tex(2, 'float', '2d', F2), uni(3, false, F2)]); this.mbLayout = layoutOf(gpu, 'motion blur', [tex(0, 'float', '2d', F2), tex(1, 'float', '2d', F2), uni(2, false, F2)]);
     this.taaBuf = d.createBuffer({ size: 160, usage: 72 }); this.mbBuf = [d.createBuffer({ size: 16, usage: 72 }), d.createBuffer({ size: 16, usage: 72 })];
     const m = shader(d, SHARED + passCode, 'passes'), full = (name: string, module: GPUShaderModule, entryPoint: string, formats: GPUTextureFormat[], l1: GPUBindGroupLayout | null, ds?: GPUDepthStencilState) => this.pipes[name] = d.createRenderPipeline({ label: name, layout: d.createPipelineLayout({ bindGroupLayouts: l1 ? [this.frameLayout, l1] : [this.frameLayout] }), vertex: { module, entryPoint: 'fs_vertex' }, fragment: { module, entryPoint, targets: formats.map(format => ({ format })) }, ...(ds ? { depthStencil: ds } : {}) });
-    full('sky', m, 'sky', [HDR], null, depthState(false, 'greater-equal')); full('fog', m, 'fog', [HDR], this.pass1); full('mirrorFog', m, 'mirror_fog', [HDR], this.pass1); full('down', m, 'down', [HDR], this.pass1); full('copy', m, 'copy', [HDR], this.pass1); full('show', m, 'show', [gpu.canvasFormat], this.pass1); full('raw', m, 'raw', [HDR], this.pass1);
+    full('sky', m, 'sky', [HDR], null, depthState(false, 'greater-equal')); full('fog', m, 'fog', [HDR], this.pass1); full('mirrorFog', m, 'mirror_fog', [HDR], this.pass1); full('down', m, 'down', [HDR], this.pass1); full('copy', m, 'copy', [HDR], this.pass1); full('show', m, 'show', [gpu.canvasFormat], this.pass1); full('mobilePicture', m, 'mobile_picture', [gpu.canvasFormat], this.pass1); full('raw', m, 'raw', [HDR], this.pass1);
     this.halfPipe = d.createRenderPipeline({ label: 'half', layout: d.createPipelineLayout({ bindGroupLayouts: [this.frameLayout, this.pass1] }), vertex: { module: m, entryPoint: 'fs_vertex' }, fragment: { module: m, entryPoint: 'copy', targets: [{ format: 'rgba8unorm-srgb' }] } });
     this.blitPipe = d.createRenderPipeline({ label: 'blit', layout: d.createPipelineLayout({ bindGroupLayouts: [this.frameLayout, this.pass1] }), vertex: { module: m, entryPoint: 'fs_vertex' }, fragment: { module: m, entryPoint: 'copy_world', targets: [{ format: HDR }, { format: MOVE, writeMask: 0 }] }, depthStencil: depthState(false, 'always') });
     const fsv = passCode.slice(passCode.indexOf('@vertex'), passCode.indexOf('@fragment')); full('taa', shader(d, SHARED + taaCode + fsv, 'taa'), 'taa', [HDR, HDR], this.taaLayout); full('blur', shader(d, SHARED + motionCode + fsv, 'motion blur'), 'blur', [HDR], this.mbLayout);
@@ -132,6 +132,7 @@ export class Renderer {
   world(enc: GPUCommandEncoder, i: FrameInput) {
     const t = this.t, view = this.main.data, v = (x: GPUTexture, m = 0) => x.createView({ baseMipLevel: m, mipLevelCount: 1 }); this.car.encodeShadow(enc, i); for (const f of this.before) f(enc, i); this.car.encodeMask(enc, i);
     this.encodeView(enc, this.main, v(t.color), v(t.depth));
+    if (this.directWorld) return;
     for (const f of this.air) f(enc, i); const shaft = this.shaft ?? this.white; if (shaft !== this.shaftBound) { this.groups.delete('fog'); this.shaftBound = shaft; }
     this.fullscreen(enc, 'fog', [v(t.fogged)], this.bind('fog', this.pass1, [v(t.color), v(t.depth), v(shaft)]));
     // resolve over time, blur along the motion
@@ -145,7 +146,40 @@ export class Renderer {
     for (let m = 1; m < 6; m++) this.fullscreen(enc, 'down', [v(t.world, m)], this.bind('down' + m, this.pass1, [v(t.world, m - 1), v(t.depth), v(this.noise)]), this.main.slot, 'clear', 'down');
   }
   /** The whole frame, to the canvas. */
-  render(i: FrameInput, out: GPUTextureView) { const enc = this.gpu.device.createCommandEncoder(); this.timer.begin(); this.prepare(i); this.car.prepare(i); this.world(enc, i); const hdr = this.hdr = this.car.encode(enc, i, this.t.world); if (this.film && this.useFilm) { const look = i.look ?? (i.cockpit ? HERO : OUTSIDE); if (i.cut) this.film.cut(); this.film.render(enc, hdr.createView({ baseMipLevel: 0, mipLevelCount: 1 }), out, { ...look, grain: look.grain * (i.grain ?? 1), autoExposure: i.autoExposure ?? 1, time: i.time, frame: this.frame, dt: i.dt }); } else this.show(enc, hdr, out); const done = this.timer.end(enc); this.gpu.queue.submit([enc.finish()]); done(); }
+  render(i: FrameInput, out: GPUTextureView) {
+    const enc = this.gpu.device.createCommandEncoder();
+    this.timer.begin();
+    this.prepare(i);
+    this.car.prepare(i);
+    this.world(enc, i);
+    const hdr = this.hdr = this.directWorld ? this.t.color : this.worldOnly ? this.t.world : this.car.encode(enc, i, this.t.world);
+    const view = hdr.createView({ baseMipLevel: 0, mipLevelCount: 1 });
+    if (this.film && this.useFilm) {
+      const look = i.look ?? (i.cockpit ? HERO : OUTSIDE);
+      if (i.cut) this.film.cut();
+      this.film.render(enc, view, out, { ...look, grain: look.grain * (i.grain ?? 1), autoExposure: i.autoExposure ?? 1, time: i.time, frame: this.frame, dt: i.dt });
+    } else if (this.mobilePicture) {
+      this.fullscreen(enc, 'mobilePicture', [out], this.pictureGroup(view));
+    } else this.show(enc, hdr, out);
+    const done = this.timer.end(enc);
+    this.gpu.queue.submit([enc.finish()]);
+    done();
+  }
+  mobilePicture = false;
+  worldOnly = false;
+  directWorld = false;
+  recoverPicture() {
+    // Preserve the cockpit if the film pass alone was responsible. If
+    // compositing is affected, keep the antialiased world and its fog. Only
+    // fall back to the raw colour buffer if even that picture is white.
+    if (this.worldOnly) this.directWorld = true;
+    else if (!this.useFilm || !this.film) {
+      this.worldOnly = true;
+      this.car.options.hull = false;
+    }
+    this.useFilm = false;
+    this.reset = true;
+  }
   useFilm = true;
   /** Copy a rgba16float picture to the CPU (tests). */
   async read(t: GPUTexture): Promise<{ w: number; h: number; data: Uint16Array }> {

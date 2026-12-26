@@ -1,3 +1,4 @@
+import { PictureCheck } from '../render/pictureCheck';
 /** The picture side of the game: canvas, renderer and everything that hangs on it. The game and the still pictures of the film both draw through here. */
 import { CAR_NAME } from '../core/vehicleFiles.ts';
 import type { HudState, Settings } from '../types';
@@ -40,10 +41,19 @@ export class Scene {
   readonly parts = new Map<string, any>();
   readonly missing: string[] = [];
   /** the display has to be drawn again */
+  private pictureCheck?: PictureCheck;
   private stale = true; private probe: FilmMoment | null = null;
 
-  constructor(readonly gpu: Gpu, readonly canvas: HTMLCanvasElement, private track: Track, over: Overrides, private fixed: { w: number | null; h: number | null }) {
-    this.context = canvas.getContext('webgpu')!; this.context.configure({ device: gpu.device, format: gpu.canvasFormat, alphaMode: 'opaque' }); this.R = new Renderer(gpu); this.frame = new FrameBuilder(track, over);
+  constructor(readonly gpu: Gpu, readonly canvas: HTMLCanvasElement, private track: Track, over: Overrides, private fixed: { w: number | null; h: number | null }, mobile = false) {
+    this.context = canvas.getContext('webgpu')!;
+    const usage = GPUTextureUsage.RENDER_ATTACHMENT | (mobile ? GPUTextureUsage.COPY_SRC : 0);
+    this.context.configure({ device: gpu.device, format: gpu.canvasFormat, alphaMode: 'opaque', usage });
+    this.R = new Renderer(gpu);
+    if (mobile) {
+      this.pictureCheck = new PictureCheck();
+      this.R.mobilePicture = true;
+    }
+    this.frame = new FrameBuilder(track, over);
     // the exact number of pixels that the canvas covers on the screen, also with a zoomed page
     try { this.box = new ResizeObserver(e => { const b = e[0].devicePixelContentBoxSize?.[0]; if (b) { this.device[0] = b.inlineSize; this.device[1] = b.blockSize; } }); this.box.observe(canvas, { box: 'device-pixel-content-box' }); } catch { this.box = null; }
   }
@@ -87,7 +97,13 @@ export class Scene {
   /** One picture. */
   draw(g: Moment, hud: HudState, st: Settings, time: number, dt: number, calm = false): FrameInput {
     if (this.dash.draw(g.car, hud) || this.stale) { this.R.car.setScreen(this.dash.canvas); this.stale = false; }
-    const i = this.frame.build(g, st, time, dt, this.aspect, this.lod, calm); this.R.render(i, this.context.getCurrentTexture().createView()); return i;
+    const i = this.frame.build(g, st, time, dt, this.aspect, this.lod, calm);
+    const output = this.context.getCurrentTexture();
+    this.R.render(i, output.createView());
+    if (g !== this.probe && !this.R.directWorld) {
+      this.pictureCheck?.check(this.gpu.device, output, !!i.cut, () => this.R.recoverPicture());
+    }
+    return i;
   }
   /** A new run or a jump of the car: the glass is as wet as it has to be there, the air behind the car is clear. */
   restart(g: Moment) { this.parts.get('rain')?.restart?.(g.weather.rain, g.car.speed); this.parts.get('fx')?.reset?.(); }

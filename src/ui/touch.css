@@ -207,3 +207,21 @@
   .phone .settings .row { padding-inline: 5px; }
   .phone .settings .nudge { min-width: 30px; }
 }
+
+/* One thumb-sized action in the same corner as the driving pause button. */
+.ui.phone .side .full {
+  position: absolute; top: var(--st); right: var(--sr); z-index: 2;
+  width: 46px; height: 46px; justify-content: center; padding: 0;
+  border: 1.5px solid #fff7debb; border-radius: 50%;
+  background: #151914ce; color: var(--bone); touch-action: manipulation;
+}
+.ui.phone .full :is(.keys,.keycap), .ui.phone .full::before { display: none; }
+.ui.phone .full svg { width: 22px; height: 22px; stroke-linecap: round; stroke-linejoin: round; }
+.ui.phone .full:active { background: var(--sign); color: var(--ink); }
+.ui.phone .full:active svg { color: inherit; }
+.ui.phone .pause > header { padding-right: 50px; }
+.ui .full-note {
+  position: absolute; top: calc(var(--st, 15px) + 53px); right: var(--sr, 15px);
+  padding: 8px 12px; border-radius: 8px; color: var(--bone); background: #121713ed;
+  font-size: 14px; line-height: 1.4; z-index: 3; pointer-events: none;
+}
