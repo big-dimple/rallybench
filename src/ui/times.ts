@@ -26,7 +26,7 @@ export class TimesPage {
   constructor(private o: { units: Units; mark: Entry | null; back: Node; close(): void }) {
     paper(document.documentElement); const tab = (t: string, tour: boolean) => { const b = h('button', 'tab', t); b.type = 'button'; b.tabIndex = -1; b.addEventListener('click', () => this.show(tour)); return b; };
     this.tabs = [tab('三段赴宴', true), tab('短途试跑', false)]; const table = h('div', 'table', h('div', 'line th', ...COLUMNS.map(c => h('span', '', c))), this.list, this.note, this.rail); this.list.addEventListener('scroll', () => this.scrolled());
-    this.el = h('section', 'page besttimes', h('div', 'tabs', ...this.tabs), h('div', 'paper sheet', h('header', '', h('div', '', h('h2', '', '成绩榜'), h('p', '', this.about)), h('span', 'box', '84')), table, this.foot), h('footer', 'hints', hint('↑ ↓', '选择', '摇杆'), hint('← →', '切换榜单', '摇杆'), o.back)); this.el.tabIndex = -1;
+    this.el = h('section', 'page besttimes', h('div', 'tabs', ...this.tabs), h('div', 'paper sheet', h('header', '', h('div', '', h('h2', '', '成绩榜'), h('p', '', this.about)), h('span', 'box', 'AE86')), table, this.foot), h('footer', 'hints', hint('↑ ↓', '选择', '摇杆'), hint('← →', '切换榜单', '摇杆'), o.back)); this.el.tabIndex = -1;
     this.show(o.mark ? !!o.mark.tour : true);
   }
   open() { this.el.focus({ preventScroll: true }); this.choose(this.at, true); }

@@ -22,7 +22,7 @@ test('complete car with the full driver rig and 4K cockpit, compressed secondary
   const lighting = names.filter(name => /_(prt|ind|fill)/.test(name));
   assert.ok(bytes('mpv', lighting) * 3 < bytes('car', lighting));
   assert.ok(bytes('mpv', names) < 41_000_000);
-  for (const name of ['cabin_base.avif', 'driver_base.avif']) {
+  for (const name of ['cabin_base.avif', 'driver_base.avif', 'exterior_base.avif']) {
     const data = readFileSync(new URL('mpv/' + name, assets));
     const box = data.indexOf('ispe');
     assert.ok(box > 0);

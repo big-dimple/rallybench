@@ -1,11 +1,14 @@
 """Use the original finish beneath the translation patches. Keep UI Chinese.
 The source commit is this repository's original art, already available locally.
-Pillow plus a CJK font (MPV_FONT can override the Windows default).
+Requires Pillow with AVIF support, numpy, opencv-python-headless, and Node 24.
+Override the Windows font defaults with MPV_FONT (CJK) and MPV_RACE_FONT
+(condensed bold face for race numbers). The registration uses the car's own 8.
 """
-from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageFilter, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from io import BytesIO
-import os, subprocess
+import subprocess
 from compact_mpv import SRC, OUT
+from mpv_livery import exterior_labels, helmet, suit, cabin, engine
 
 BASE = '01a695caefc210e3644b00fa36582603b1bc5e88'
 def original(name):
@@ -24,14 +27,11 @@ def clean(im, box, patch):
 
 def exterior():
     im=Image.open(BytesIO(original('exterior'))).convert('RGBA')
-    # Preserve all the mechanical labels and the weathered 84 race numbers.
     # Remove advertising from the bonnet and rear bumper.
     clean(im,(431,225,1325,494),(437,110,1331,219))
     for x in [2958,3163,3338,3519,3724]:
         clean(im,(x-15,3175,x+141,3254),(x-15,3098,x+141,3171))
-    # Door plates already have the grit and edge shading of the real sheet.
-    for x,y,w,h in [(1006,2410,58,306),(3080,2464,62,307)]:
-        clean(im,(x,y,x+w,y+h),(x+5,y+7,x+13,y+h-8))
+    exterior_labels(im)
     # Bring the stock blue and red closer to graphite and oxide red. Use the
     # coat painted at bake time to leave mud, grille, rubber and glass alone.
     r,g,b,a=im.split()
@@ -45,29 +45,23 @@ def exterior():
     paint=Image.composite(Image.merge('RGB',(g.point(lambda t:t*.94+36),g.point(lambda t:t*.95+40),b.point(lambda t:t*.7+41))),paint,navy)
     paint=Image.composite(Image.merge('RGB',(r.point(lambda t:t*.83),g.point(lambda t:t*.95+7),b.point(lambda t:t*.84+7))),paint,wine)
     paint.putalpha(a)
-    # The number plate is the original UV island: bolts, edge and shadows stay.
-    plate=Image.new('RGB',(488,96),'#183d7c')
-    ink=ImageDraw.Draw(plate)
-    ink.rounded_rectangle((3,3,484,92),8,outline='#c8d0cd',width=3)
-    f=ImageFont.truetype(os.environ.get('MPV_FONT','C:/Windows/Fonts/msyhbd.ttc'),64)
-    for k,ch in enumerate('沪C·51788'):
-        ink.text(([65,120,162,201,257,313,369,424][k],43),ch,font=f,fill='#e3e1d7',anchor='mm')
-    dirt=ImageOps.grayscale(paint.crop((794,482,1282,578))).point(lambda t:185+.3*t)
-    plate=ImageChops.multiply(plate,dirt.convert('RGB'))
-    paint.paste(plate.transpose(Image.Transpose.TRANSVERSE),(3925,211))
-    front=plate.resize((116,31),Image.Resampling.LANCZOS).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
-    paint.paste(front,(1922,3088))
     return paint
 
 def finish():
     for name in ('exterior','driver','cabin','under'):
         dest=OUT/(name+'_base.avif')
         if name == 'exterior':
-            exterior().save(dest, 'AVIF', quality=83, speed=7, subsampling='4:4:4', max_threads=5)
+            im = exterior()
         else:
-            # Keep the first-person dashboard, fabric and helmet at master
-            # resolution with no second lossy encode.
-            dest.write_bytes(original(name))
+            im = Image.open(BytesIO(original(name))).convert('RGB')
+            if name == 'driver':
+                helmet(im)
+                suit(im)
+            elif name == 'cabin':
+                cabin(im)
+            else:
+                engine(im)
+        im.save(dest, 'AVIF', quality=85, speed=7, subsampling='4:4:4', max_threads=5)
         print(dest.name,dest.stat().st_size)
 
 if __name__=='__main__': finish()
