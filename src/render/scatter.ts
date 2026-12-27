@@ -6,6 +6,7 @@ import type { Pack } from '../core/pack';
 import { DEPTH, HDR, depthState, entry, layoutOf } from './layouts';
 import type { Textures } from '../core/textures';
 import { WIDE } from '../world/wide';
+import { treeAtlasData, type TreeView } from './treeAtlas';
 import { widePlants } from './wide';
 import cullCode from './wgsl/scatter_cull.wgsl?raw';
 import vegCode from './wgsl/scatter.wgsl?raw';
@@ -14,7 +15,7 @@ import shadeCode from './wgsl/scatter_shade.wgsl?raw';
 type Mat = 'leaf' | 'bark' | 'rock' | 'wood' | 'impostor';
 interface PartMeta { mat: Mat; zlo: number; zhi: number; first: number; count: number; tex?: number; tex2?: number }
 interface VariantMeta { kind: string; height: number; radius: number; lo: number[]; size: number[]; lods: { tris: number; until: number; parts: PartMeta[] }[]; impostor: number | null; /** metres at which it is two pixels high */ far?: number; /** from here on only the share thin / distance is drawn */ thin?: number; vary?: { tint0: number[]; tint1: number[]; bright: number[] } }
-interface VegMeta { variants: Record<string, VariantMeta>; impostors?: any[]; bark?: { name: string; uvTile: number }[] }
+interface VegMeta { variants: Record<string, VariantMeta>; impostors?: TreeView[]; impostorPages?: number; impostorPage?: number; bark?: { name: string; uvTile: number }[] }
 interface ScatterMeta { variants: string[]; tilt?: number[]; classes: { name: string; first: number; count: number; cell: number[] }[]; big: string[] }
 
 export interface ViewOptions { name: string; lodMin: number; lodMax: number; maxDist: number; /** smaller things (radius / distance) are left out */ minSize: number; /** finest level for plants without an impostor (4 = the fifth, a handful of triangles) */ small?: number; mask?: boolean; classes?: (name: string) => boolean; formats: GPUTextureFormat[]; frontFace?: GPUFrontFace; depthOnly?: boolean }
@@ -80,9 +81,9 @@ export class Scatter {
 
   private async materials(loader: Loader, textures: Textures, meta: VegMeta | undefined) {
     const d = this.gpu.device, one = (c: number[], srgb = false) => { const t = d.createTexture({ size: [4, 4, 1], format: srgb ? 'rgba8unorm-srgb' : 'rgba8unorm', usage: 6 }); d.queue.writeTexture({ texture: t }, new Uint8Array(Array(16).fill(c).flat()), { bytesPerRow: 16 }, [4, 4]); return t; };
-    const nb = Math.max(1, meta?.bark?.length ?? 1), pages = Math.max(1, (meta as any)?.impostorPages ?? 1), get = async (f: string, kind: 'color' | 'data' | 'normal', layers: number, fallback: GPUTexture) => { try { return await textures.image(await loader.bytes('veg/' + f), { kind, label: f, layers }); } catch (e) { console.warn('missing', f, String(e)); return fallback; } };
+    const nb = Math.max(1, meta?.bark?.length ?? 1), pages = Math.max(1, meta?.impostorPages ?? 1), get = async (f: string, kind: 'color' | 'data' | 'normal', layers: number, fallback: GPUTexture) => { try { return await textures.image(await loader.bytes('veg/' + f), { kind, label: f, layers }); } catch (e) { console.warn('missing', f, String(e)); return fallback; } };
     const [bb, bn, ib, inr, ia] = await Promise.all([get('bark_base.avif', 'color', nb, one([110, 95, 80, 255], true)), get('bark_nrm.avif', 'data', nb, one([128, 128, 255, 255])), get('imp_base.avif', 'color', pages, one([40, 60, 30, 255], true)), get('imp_nrm.avif', 'data', pages, one([128, 128, 255, 128])), get('imp_ao.avif', 'data', pages, one([160, 60, 160, 255]))]);
-    const imps = meta?.impostors ?? [], f = new Float32Array(Math.max(1, imps.length) * 16); imps.forEach((m: any, i: number) => f.set([m.x, m.y, m.w, m.h, m.lo[0], m.lo[1], m.lo[2], m.page, m.size[0], m.size[1], m.size[2], m.azimuth0 ?? 0, m.center[0], m.center[1], m.center[2], m.radius], i * 16));
+    const f = treeAtlasData(meta?.impostors ?? [], meta?.impostorPage ?? ib.width, ib);
     const arr = (t: GPUTexture) => t.createView({ dimension: '2d-array' });
     this.material = d.createBindGroup({ layout: this.matLayout, entries: [{ binding: 0, resource: arr(bb) }, { binding: 1, resource: arr(bn) }, { binding: 2, resource: arr(ib) }, { binding: 3, resource: arr(inr) }, { binding: 4, resource: arr(ia) }, { binding: 5, resource: { buffer: bufferOf(d, f, GPUBufferUsage.STORAGE) } }] });
   }
