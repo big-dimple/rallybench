@@ -8,6 +8,7 @@ import brdf from './wgsl/brdf.wgsl?raw';
 import surface from './wgsl/surface.wgsl?raw';
 import sun from './wgsl/sun.wgsl?raw';
 import light from './wgsl/light.wgsl?raw';
+import mirrorInputs from './wgsl/mirror_inputs.wgsl?raw';
 import around from './wgsl/around.wgsl?raw';
 import beside from './wgsl/outside_light.wgsl?raw';
 import { WIDE } from '../world/wide';
@@ -25,4 +26,4 @@ fn volume_sample(p: vec3f) -> vec3f {
 /** On the page of an online race the shaders know two cars (two.ts). */
 export const SHARED = [`const MOBILE_LIGHT = ${mobileLighting};`, frame, ends, volume, ambient, brdf, surface, WIDE ? sunTwo(sun) : sun, light, WIDE ? besideTwo(beside) : beside].join('\n');
 /** For road, ditch water, props: uses group 1. */
-export const SHARED_GROUND = SHARED + '\n' + around;
+export const SHARED_GROUND = SHARED + '\n' + mirrorInputs + around;

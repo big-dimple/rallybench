@@ -26,7 +26,15 @@ export interface FilmMeta {
 
 /** 1 = everything, 0 = for weak graphics cards: half the pyramid, no local contrast, no lateral colour, no sharpening, one pass at full size. */
 export type FilmQuality = 0 | 1;
-export interface FilmOptions { quality?: FilmQuality; /** measure the passes, needs the feature "timestamp-query" */ timestamps?: boolean }
+// Preserve the film table's trilinear interpolation without relying on
+// filtering RGBA16F 3D images on mobile GPUs.
+const layeredSample = `
+  let sliceZ = clamp(uv.z * F.table.w - .5, 0., F.table.w - 1.);
+  let lo = i32(floor(sliceZ));
+  let hi = min(lo + 1, i32(F.table.w) - 1);
+  return mix(textureSampleLevel(table, lin, uv.xy, lo, 0).rgb,
+             textureSampleLevel(table, lin, uv.xy, hi, 0).rgb, fract(sliceZ));`;
+export interface FilmOptions { layered?: boolean; quality?: FilmQuality; /** measure the passes, needs the feature "timestamp-query" */ timestamps?: boolean }
 
 const ROWS = 180, UNIFORM = 28 * 16, HDR: GPUTextureFormat = 'rgba16float', PASSES = ['small', 'flare', 'negative', 'print'] as const;
 const { STORAGE, UNIFORM: UBO, COPY_DST, COPY_SRC, INDIRECT, MAP_READ, QUERY_RESOLVE } = GPUBufferUsage, { TEXTURE_BINDING, STORAGE_BINDING, RENDER_ATTACHMENT, COPY_DST: TEX_DST } = GPUTextureUsage;
@@ -48,7 +56,7 @@ export class FilmPost {
   private weights: GPUBuffer[] = []; private weightKey = ''; private spriteGroup!: GPUBindGroup; private printGroup: GPUBindGroup | null = null; private perView = new WeakMap<GPUTextureView, { reduce: Step; full: GPUBindGroup }>();
   private jump = true; private back: { buf: GPUBuffer; busy: boolean } | null = null; private query: { set: GPUQuerySet; resolve: GPUBuffer } | null = null;
 
-  private constructor(readonly device: GPUDevice, readonly outFormat: GPUTextureFormat, readonly meta: FilmMeta, private arrays: Record<string, Uint8Array>, readonly quality: FilmQuality, timestamps: boolean) {
+  private constructor(readonly device: GPUDevice, readonly outFormat: GPUTextureFormat, readonly meta: FilmMeta, private arrays: Record<string, Uint8Array>, readonly quality: FilmQuality, private layered: boolean, timestamps: boolean) {
     const b = (size: number, usage: number, label: string) => device.createBuffer({ size, usage, label: `film ${label}` });
     this.ubo = b(UNIFORM, UBO | COPY_DST, 'numbers'); this.iris = b(32, STORAGE | COPY_SRC | COPY_DST, 'iris'); this.list = b((6 * 256 + 8) * 32, STORAGE, 'sparks'); this.todo = b(64, STORAGE | INDIRECT | COPY_DST, 'draw');
     this.lin = device.createSampler({ minFilter: 'linear', magFilter: 'linear' }); this.none = this.texture(1, 1, 'rgba8unorm', TEXTURE_BINDING | TEX_DST, 'no guide'); device.queue.writeTexture({ texture: this.none }, new Uint8Array([255, 0, 0, 0]), { bytesPerRow: 4 }, [1, 1]);          // the brightness of the pixel itself
@@ -60,7 +68,7 @@ export class FilmPost {
   static async create(device: GPUDevice, base: string, outFormat: GPUTextureFormat, options: FilmOptions = {}): Promise<FilmPost> {
     const pack = await loadPack<FilmMeta>(`${base.replace(/\/$/, '')}/grade/film.pack`), names = ['lut', 'spark', 'window', ...pack.meta.grain.widths.map(w => `grain_${w}`)], arrays: Record<string, Uint8Array> = {};
     await Promise.all(names.map(async n => { arrays[n] = await pack.bytes(n); }));
-    const film = new FilmPost(device, outFormat, pack.meta, arrays, options.quality ?? 1, options.timestamps ?? false); await film.build(); return film;
+    const film = new FilmPost(device, outFormat, pack.meta, arrays, options.quality ?? 1, options.layered ?? false, options.timestamps ?? false); await film.build(); return film;
   }
 
   /** The next picture starts with the right exposure at once: call it at every cut to another camera or place. */
@@ -72,12 +80,12 @@ export class FilmPost {
   private texture(w: number, h: number, format: GPUTextureFormat, usage: number, label: string) { return this.device.createTexture({ size: [w, h], format, usage, label: `film ${label}` }); }
 
   private async build() {
-    const d = this.device, m = (code: string, label: string) => d.createShaderModule({ code: common + code, label: `film ${label}` }), L = m(light, 'light'), S = m(flare, 'flare'), P = this.module = m(picture, 'picture');
+    const d = this.device, m = (code: string, label: string) => d.createShaderModule({ code: common + code, label: `film ${label}` }), L = m(light, 'light'), S = m(flare, 'flare'), P = this.module = m(this.layered ? picture.replace('texture_3d<f32>', 'texture_2d_array<f32>').replace('return textureSampleLevel(table, lin, uv, 0).rgb;', layeredSample) : picture, 'picture');
     const compute = (module: GPUShaderModule, entryPoint: string) => d.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint }, label: `film ${entryPoint}` });
     const add: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, names: [GPUShaderModule, string][] = [...['reduce', 'see', 'turn', 'guide_1', 'guide_2', 'guide_3', 'guide_4', 'expose', 'down', 'far', 'up'].map(n => [L, n] as [GPUShaderModule, string]), [S, 'gather'], [S, 'choose']];
     const [list, sprite] = await Promise.all([Promise.all(names.map(([x, n]) => compute(x, n))), d.createRenderPipelineAsync({ layout: 'auto', label: 'film sprites', vertex: { module: S, entryPoint: 'throw_sprite' }, fragment: { module: S, entryPoint: 'spark_light', targets: [{ format: HDR, blend: { color: add, alpha: add } }] } })]);
     this.pipes = Object.fromEntries(names.map(([, n], i) => [n, list[i]])); this.sprite = sprite; await this.full(true);
-    const n = this.meta.lut.size; this.table = d.createTexture({ size: [n, n, n], dimension: '3d', format: HDR, usage: TEXTURE_BINDING | TEX_DST, label: 'film table' }); d.queue.writeTexture({ texture: this.table }, this.arrays.lut as BufferSource, { bytesPerRow: n * 8, rowsPerImage: n }, [n, n, n]);
+    const n = this.meta.lut.size; this.table = d.createTexture({ size: [n, n, n], dimension: this.layered ? '2d' : '3d', format: HDR, usage: TEXTURE_BINDING | TEX_DST, label: 'film table' }); d.queue.writeTexture({ texture: this.table }, this.arrays.lut as BufferSource, { bytesPerRow: n * 8, rowsPerImage: n }, [n, n, n]);
     this.spark = d.createTexture({ size: [256, 256, 5], format: 'rg16float', usage: TEXTURE_BINDING | TEX_DST, label: 'film spark' }); d.queue.writeTexture({ texture: this.spark }, this.arrays.spark as BufferSource, { bytesPerRow: 256 * 4, rowsPerImage: 256 }, [256, 256, 5]);
     this.window = this.texture(320, 180, 'r8unorm', TEXTURE_BINDING | TEX_DST, 'window'); d.queue.writeTexture({ texture: this.window }, this.arrays.window as BufferSource, { bytesPerRow: 320 }, [320, 180]);
   }

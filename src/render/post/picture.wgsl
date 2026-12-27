@@ -52,7 +52,8 @@ fn negative(v: V) -> @location(0) vec4f {
 /** Density curve, hues and sRGB encoding. e = exposure of the layers in stops. The layers hold each other back, which deepens colour like density does; it fades out towards the highlights, so lamps burn to white. */
 fn develop(e: vec3f) -> vec3f {
   let l = mean(e); let z = F.bend.z * (e + F.bend.w * saturate((F.fade.x - l) * F.fade.y) * (e - l)); let up = z > vec3f(0); let q = z * select(vec3f(F.bend.x), vec3f(F.bend.y), up);
-  let u = F.table.x + select(vec3f(F.table.y), vec3f(F.table.z), up) * q * inverseSqrt(1 + q * q); return textureSampleLevel(table, lin, (u * (F.table.w - 1) + .5) / F.table.w, 0).rgb;
+  let u = F.table.x + select(vec3f(F.table.y), vec3f(F.table.z), up) * q * inverseSqrt(1 + q * q); let uv = (u * (F.table.w - 1) + .5) / F.table.w;
+  return textureSampleLevel(table, lin, uv, 0).rgb;
 }
 fn noise(at: vec2u, i: u32) -> f32 { let t = F.tile[i / 2]; let o = select(t.xy, t.zw, (i & 1) == 1); return textureLoad(pattern, (at + o) & vec2u(511), 0).x; }
 fn grain(at: vec2u, l: f32) -> vec3f { let n = vec3f(noise(at, 0), noise(at, 1), noise(at, 2)); return (n * F.own.xyz + (n.x + n.y + n.z) * F.grain.y) * F.grain.x * (1 + .55 * saturate((-1.5 - l) / 4)); }     // thin parts of the negative are grainier

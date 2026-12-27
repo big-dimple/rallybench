@@ -254,5 +254,25 @@ export class App {
   private told = false; private slowFor = 0;
 
   /** For tests and tools. */
-  private hooks() { Object.defineProperty(window, '__stats', { configurable: true, get: () => this.stats.summary }); Object.defineProperty(window, '__frames', { configurable: true, get: () => this.stats.last }); window.__dump = which => this.stats.dump(which); window.__regions = async w => (await import('./regions')).regions(this.scene.R, this.track, w); window.__R = this.scene.R; window.__app = this; }
+  private hooks() {
+    if (new URLSearchParams(location.search).has('renderInfo')) {
+      // Opt-in local readout. Do not collect or transmit device information.
+      const info = document.createElement('output');
+      info.style.cssText = 'position:fixed;top:env(safe-area-inset-top,0);right:0;max-width:80vw;z-index:99999;background:#000c;color:white;font:12px/1.45 monospace;white-space:pre-wrap;padding:5px;pointer-events:none';
+      document.body.append(info);
+      const update = () => {
+        const s = this.scene, r = s.R, g = s.parts.get('ground'), p = s.parts.get('probes');
+        const path = !g ? '加载' : g.basic ? '独立' : g.reduced ? '兼容' : '完整';
+        const first = g?.failures?.[0] ?? '';
+        info.textContent = [
+          'R3 · ' + path + ' · 倒影 ' + (p?.mirrored ? p.mirror.width : '关') + ' · ' + (r.film && r.useFilm ? '胶片' : '标准'),
+          r.rw + '×' + r.rh + ' · ' + (r.simpleLight ? '备用光照' : '场景光照') + ' · 重载 ' + (g?.recoveredMaps?.length ?? 0),
+          s.missing.length ? '缺失 ' + s.missing.join(',') : '',
+          first.slice(0,140),
+        ].filter(Boolean).join('\n');
+      };
+      update();
+      const timer = setInterval(() => { if (this.dead) { clearInterval(timer); info.remove(); } else update(); }, 500);
+    }
+    Object.defineProperty(window, '__stats', { configurable: true, get: () => this.stats.summary }); Object.defineProperty(window, '__frames', { configurable: true, get: () => this.stats.last }); window.__dump = which => this.stats.dump(which); window.__regions = async w => (await import('./regions')).regions(this.scene.R, this.track, w); window.__R = this.scene.R; window.__app = this; }
 }

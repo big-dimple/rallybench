@@ -10,6 +10,7 @@ import frame from './wgsl/frame.wgsl?raw';
 import ends from './wgsl/ends.wgsl?raw';
 import mesh from './wgsl/ground_mesh.wgsl?raw';
 import textures from './wgsl/ground_textures.wgsl?raw';
+import mirrorInputs from './wgsl/mirror_inputs.wgsl?raw';
 import basic from './wgsl/ground_basic.wgsl?raw';
 import mobileGround from './wgsl/mobile_ground.wgsl?raw';
 import { SHARED_GROUND } from './shared';
@@ -59,6 +60,8 @@ export class Ground implements WorldPart {
   private chunks!: GPUBuffer[];
   basic = false;
   reduced = false;
+  readonly recoveredMaps: string[] = [];
+  readonly failures: string[] = [];
   private vb!: Record<Kind, GPUBuffer>; private ib!: Record<Kind, GPUBuffer>; private roadMeta!: RoadMeta; private landMeta!: LandMeta; private landChunks!: Float32Array; private roads: Ball[] = []; private lands: Box[] = []; private waters: Ball[] = [];
   private lists = new Map<WorldView, Lists>(); private pipes = new Map<string, GPURenderPipeline>();
   /** for tests: which parts are drawn */
@@ -91,15 +94,39 @@ export class Ground implements WorldPart {
     }
     this.chunks = [bufferOf(d, rc, U.STORAGE, 'road chunks'), bufferOf(d, lc, U.STORAGE, 'land chunks')];
     const tex = await loader.json<Record<string, TexInfo>>('stage/tex.json');
+    let rescue: ReturnType<Loader['pack']> | undefined;
+    const unpack = async (k: string) => {
+      const pack = await (rescue ??= loader.pack('mobile/stage/surfaces.pack'));
+      const [layers, height, width, channels] = pack.shape(k);
+      const data = await pack.bytes(k);
+      if (channels !== 4 || layers !== tex[k].layers || data.length !== layers * width * height * 4) {
+        throw Error('无效的路面材质 ' + k);
+      }
+      this.recoveredMaps.push(k);
+      // Direct writes avoid ImageBitmap, colour conversion, premultiplication
+      // and copying from a tall external texture on Android drivers.
+      return this.R.textures.source({ data, width, height: height * layers }, {
+        kind: tex[k].srgb ? 'color' : 'data', layers, label: k, compress: false,
+      });
+    };
     const load = async (k: string) => {
       const t = tex[k], path = 'stage/' + t.file;
       const decode = async (file: string) => this.R.textures.image(await loader.bytes(file), {
         kind: t.srgb ? 'color' : 'data', layers: t.layers, compress: t.compress ?? t.srgb,
         materialMips: !loader.small && file === path, label: k,
       });
-      try { return await decode(path); } catch (e) {
-        if (!this.R.mobilePicture) throw e;
-        console.warn('改用小尺寸路面贴图', k);
+      if (!this.R.mobilePicture) return decode(path);
+      // A GPU copy can fail asynchronously even though the decoder returned
+      // a valid bitmap. Isolate that error to this map, not the whole road.
+      d.pushErrorScope('out-of-memory');
+      d.pushErrorScope('validation');
+      let map: GPUTexture | undefined, failure: unknown;
+      try { map = await decode(path); } catch (e) { failure = e; }
+      const validation = await d.popErrorScope(), memory = await d.popErrorScope();
+      if (map && !validation && !memory) return map;
+      map?.destroy();
+      this.failures.push(k + ': ' + String(validation?.message ?? memory?.message ?? failure));
+      try { return await unpack(k); } catch {
         return decode('mobile/' + path);
       }
     };
@@ -114,7 +141,7 @@ export class Ground implements WorldPart {
       }
     } else maps.push(...await Promise.all(names.map(load)));
     const [ac, an, ck, tc, tn, no] = maps, layers = (t: GPUTexture) => t.createView({ dimension: '2d-array' });
-    const sampler = (maxAnisotropy: number) => d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy }), list: GPUBindingResource[] = [sampler(16), sampler(4), ac.createView(), an.createView(), ck.createView(), layers(tc), layers(tn), layers(no), ...this.chunks.map(buffer => ({ buffer }))];
+    const sampler = (maxAnisotropy: number) => d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy }), list: GPUBindingResource[] = [sampler(this.R.mobilePicture ? 4 : 16), sampler(this.R.mobilePicture ? 1 : 4), ac.createView(), an.createView(), ck.createView(), layers(tc), layers(tn), layers(no), ...this.chunks.map(buffer => ({ buffer }))];
     this.group = d.createBindGroup({ layout: this.layout, label: 'ground', entries: [...list, trackTexture(this.R.gpu).createView()].map((resource, binding) => ({ binding, resource })) });
     await this.compile();
   }
@@ -144,7 +171,7 @@ export class Ground implements WorldPart {
     this.pipes.clear();
     this.layout = layoutOf(this.R.gpu, 'basic ground', [entry.sto(8,1), entry.sto(9,1)]);
     this.group = d.createBindGroup({ layout: this.layout, entries: this.chunks.map((buffer,i) => ({ binding: 8+i, resource: { buffer } })) });
-    this.module = shader(d, [frame, ends, mesh, basic].join('\n'), 'basic ground');
+    this.module = shader(d, [frame, ends, mesh, mirrorInputs, basic].join('\n'), 'basic ground');
     await this.compile();
   }
 

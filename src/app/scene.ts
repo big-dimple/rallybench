@@ -81,15 +81,17 @@ export class Scene {
         });
         why ||= await this.test(q.sun);
         if (why && R.mobilePicture && q.name === 'ground' && part?.group) {
+          part.failures.push(brief(why));
           console.warn('手机路面切换到兼容材质', brief(why));
           why = await tryOut(d, async () => { await part.useReduced(); attach(); });
           why ||= await this.test();
         }
         if (why && R.mobilePicture && q.name === 'ground') {
           // A missing ground layer leaves the sky visible below the car.
-          // Retry the same meshes without any material images or reflection.
+          // Keep the mesh and live reflection even if all material images fail.
           console.warn('手机路面切换到基础材质', brief(why));
           if (!part) throw new Error(why);
+          part.failures.push(brief(why));
           why = await tryOut(d, async () => {
             await part.useBasic();
             attach();
@@ -134,7 +136,9 @@ export class Scene {
     if (g !== this.probe && !this.R.directWorld) {
       this.pictureCheck?.check(this.gpu.device, output, !!i.cut, roadOnly => {
         if (roadOnly) {
-          this.parts.get('ground')?.recoverShading();
+          const ground = this.parts.get('ground');
+          ground?.failures.push('白路检测');
+          ground?.recoverShading();
           this.R.reset = true;
         } else this.R.recoverPicture();
       });

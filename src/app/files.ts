@@ -38,7 +38,7 @@ export class Files extends Loader {
     // Small maps remain available for decoders that reject a large AVIF.
     // Do not queue both versions at startup.
     if (this.compact) for (const q of list.files) {
-      if (q.path.startsWith('mobile/stage/tex/')) this.byPath.set(q.path, q);
+      if (q.path.startsWith('mobile/stage/tex/') || q.path === 'mobile/stage/surfaces.pack') this.byPath.set(q.path, q);
     }
     this.items = list.files.filter(q => !OWN.test(q.path) && (q.path.startsWith('mobile/') ? this.variants.has(q.path.slice(7)) : !this.variants.has(q.path))); for (const q of this.items) { this.byPath.set(q.path, q); if (!closeUp(q.path)) this.all += q.bytes; } await this.open();
     this.queue = this.items.filter(q => !closeUp(q.path)).sort((a, b) => rank(a.path) - rank(b.path)); for (const q of this.queue) { const p = new Promise<void>(ok => this.go.set(q.path, ok)).then(() => this.load(q)); p.catch(() => { /* whoever asks for the file hears of it */ }); this.here.set(q.path, p); } for (let i = 0; i < LANES; i++) this.next();
@@ -61,7 +61,7 @@ export class Files extends Loader {
   release() { this.here.clear(); }
   /** Some time after the start: throw old versions out of the store. */
   async tidy() {
-    const s = this.store; if (!s) return; const good = new Set(this.items.map(q => this.key(q))), root = new URL(this.base, location.href).href;
+    const s = this.store; if (!s) return; const good = new Set(Array.from(this.byPath.values(), q => this.key(q))), root = new URL(this.base, location.href).href;
     try { for (const r of await s.keys()) if (r.url.startsWith(root) && !good.has(r.url)) await s.delete(r); } catch { /* next time */ }
   }
 
@@ -72,7 +72,7 @@ export class Files extends Loader {
   // ---------------------------------------------------------------- one file
   private key(q: Item) { return new URL(`${this.base}${q.path}?h=${q.hash}`, location.href).href; }
   private async load(q: Item): Promise<Uint8Array> {
-    let last = 0; const deferred = closeUp(q.path); const tell = (n: number) => { if (deferred) return; this.sum += n - last; last = n; this.onProgress(this.sum / this.all, q.path); };
+    let last = 0; const deferred = closeUp(q.path) || !this.items.includes(q); const tell = (n: number) => { if (deferred) return; this.sum += n - last; last = n; this.onProgress(this.sum / this.all, q.path); };
     if (this.store) try { const r = await this.store.match(this.key(q)); if (r) { const b = new Uint8Array(await r.arrayBuffer()); if (b.length === q.bytes) { this.stored += b.length; tell(b.length); return b; } } } catch { /* then from the network */ }
     this.wire = true; const out = new Uint8Array(q.bytes), n = q.parts ?? 1, got = new Array(n).fill(0), url = (i: number) => `${this.base}${q.path}${q.parts ? '.' + i : ''}?v=${q.hash}`;
     await Promise.all(got.map((_, i) => this.piece(url(i), out.subarray(i * this.part * +(n > 1), n > 1 ? Math.min((i + 1) * this.part, q.bytes) : q.bytes), k => { got[i] = k; tell(got.reduce((a, b) => a + b)); })));

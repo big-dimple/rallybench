@@ -2,7 +2,7 @@
 // tracing the multi-lobe desktop material. Use the same projected view for
 // the car, its wheels and trees, including the moving horizon and jitter.
 fn wet_view(pix: vec2f, ripple: vec2f, level: f32, fallback: vec3f) -> vec3f {
-  if (F.simpleLight > .5 || textureDimensions(mirrorTex).x < 2u) { return fallback; }
+  if (textureDimensions(mirrorTex).x < 2u) { return fallback; }
   let uv = mirror_uv(pix * V.size.zw - V.jitter.xy + ripple);
   let light = textureSampleLevel(mirrorTex, linearClamp, uv, level).rgb;
   let edge = min(uv, 1.-uv);

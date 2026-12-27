@@ -1,6 +1,7 @@
 // Run after npm run build with CHROME pointing at a WebGPU-capable browser.
 // Do not use ?test, ?auto or ?shot here. They bypass the handheld renderer.
 import assert from 'node:assert/strict';
+import { statSync } from 'node:fs';
 import { preview } from 'vite';
 import { openBrowser } from './browser.mjs';
 
@@ -9,7 +10,7 @@ const url = 'http://127.0.0.1:' + server.httpServer.address().port;
 let session;
 try {
   session = await openBrowser({ on: 'local', copy: false, w: 900, h: 1000 });
-  const modes = ['none', 'pipeline', 'white', 'basic', 'small', 'decoder'];
+  const modes = ['none', 'pipeline', 'white', 'basic', 'small', 'decoder', 'images'];
   for (const failure of process.argv.length > 2 ? process.argv.slice(2) : modes) {
     assert.ok(modes.includes(failure), 'Unknown test mode');
     console.log('Checking mobile ground', failure);
@@ -23,10 +24,17 @@ try {
     await page.setUserAgent('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/135.0.0.0 Mobile Safari/537.36');
     const maps = new Set();
     page.on('request', request => maps.add(new URL(request.url()).pathname.split('/assets/').pop()));
-    if (failure === 'decoder') {
+    const brokenMaps = failure === 'images' ? 6 : failure === 'decoder' ? 1 : 0;
+    if (brokenMaps) {
       await page.setRequestInterception(true);
-      page.on('request', request => request.url().includes('/assets/stage/tex/road_agg_c.avif')
-        ? request.respond({status: 200, contentType: 'image/avif', body: 'broken'}) : request.continue());
+      page.on('request', request => {
+        const path = new URL(request.url()).pathname;
+        const corrupt = failure === 'images' ? path.startsWith('/assets/stage/tex/') && path.endsWith('.avif')
+          : path === '/assets/stage/tex/road_agg_c.avif';
+        if (!corrupt) return request.continue();
+        // Preserve the length so the transport succeeds and the decoder fails.
+        return request.respond({ status: 200, contentType: 'image/avif', body: Buffer.alloc(statSync('public' + path).size) });
+      });
     }
     await page.evaluateOnNewDocument(mode => {
       Object.defineProperty(navigator, 'deviceMemory', {get: () => mode === 'small' ? 2 : 8});
@@ -55,7 +63,7 @@ try {
         return shader.call(this, desc);
       };
     }, failure);
-    await page.goto(url + '/?cam=chase', { waitUntil: 'domcontentloaded' });
+    await page.goto(url + '/?cam=chase' + (failure === 'images' ? '&renderInfo=1' : ''), { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__ready || window.__fail, { timeout: 150000 });
     assert.equal(await page.evaluate(() => window.__fail), undefined);
     await page.waitForSelector('.menu .item', { visible: true });
@@ -73,9 +81,12 @@ try {
     });
     assert.deepEqual(actual, [true, true, true, failure === 'basic', ['basic','white','pipeline'].includes(failure), true, false, false, []]);
     assert.ok(maps.has('stage/tex/noise.avif') && maps.has('stage/tex/road_agg_n.avif'));
-    assert.equal(maps.has('mobile/stage/tex/road_agg_c.avif'), failure === 'small' || failure === 'decoder');
+    assert.equal(maps.has('mobile/stage/tex/road_agg_c.avif'), failure === 'small');
+    assert.equal(maps.has('mobile/stage/surfaces.pack'), !!brokenMaps);
+    assert.equal(await page.evaluate(() => __app.scene.parts.get('ground').recoveredMaps.length), brokenMaps);
+    assert.equal(await page.evaluate(() => document.body.innerText.includes('R3 ·')), failure === 'images');
     assert.equal(await page.evaluate(() => __app.scene.R.film.quality), failure === 'small' ? 0 : 1);
-    if (failure !== 'basic') {
+    {
       // Compare the same stretch of wet road with and without its live
       // mirror. A working probe alone cannot catch a material that ignores it.
       const changed = await page.evaluate(async () => {
