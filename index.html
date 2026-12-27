@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>淀山湖土菜馆之路 · 浏览器里的 WebGPU 拉力赛段</title>
-<meta name="description" content="开上五菱神车，穿秋林、接饭友、赶饭点。4.47 公里三段连跑，也可单跑 1.49 公里。纯 WebGPU 实时渲染，零引擎、免安装，打开就能开。">
+<meta name="description" content="开上五菱神车，穿秋林、接饭友、赶饭点。4.47 公里三段连跑，也可单跑 1.49 公里。仅支持电脑端，使用支持 WebGPU 的浏览器和键盘或手柄游玩。">
 <meta name="theme-color" content="#0b0e0d">
 <meta property="og:type" content="website">
 <meta property="og:title" content="淀山湖土菜馆之路 · 拉力赛段">
-<meta property="og:description" content="4.47 公里秋林折返拉力，纯 WebGPU 实时渲染，浏览器打开即跑。">
+<meta property="og:description" content="4.47 公里秋林折返拉力，请在电脑上用支持 WebGPU 的浏览器打开。">
 <meta property="og:image" content="./preview.jpg?v=86">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -19,14 +19,14 @@
 <link rel="manifest" href="./icons/site.webmanifest">
 <style>html,body{margin:0;height:100%;background:#0b0e0d;overflow:hidden;overscroll-behavior:none}#view{position:fixed;inset:0;width:100vw;height:100vh;display:block}noscript{position:fixed;inset:0;display:grid;place-items:center;font:18px/1.5 system-ui,sans-serif;color:#e9e4d8}</style>
 </head>
-<body><canvas id="view" tabindex="-1"></canvas><noscript>本游戏需要开启 JavaScript 和 WebGPU。</noscript>
+<body><canvas id="view" tabindex="-1"></canvas><noscript>请在电脑上使用支持 WebGPU 的浏览器并开启 JavaScript。</noscript>
 <!-- Capability checks run before the asset manifest. -->
 <script type="module">
-import { touchLayout } from '/src/ui/device.ts';
-if (navigator.gpu) import('/src/main.ts');
-else if (touchLayout()) import('/src/ui/handheld.ts');
+import { isHandheld } from '/src/ui/device.ts';
+if (isHandheld()) import('/src/ui/handheld.ts');
+else if (navigator.gpu) import('/src/main.ts');
 else import('/src/ui/nogpu.ts');
 </script>
-<script nomodule>document.body.innerHTML = '<p style="font:22px/1.5 sans-serif;color:#efeadd;padding:2em">请用支持 WebGPU 的浏览器打开。</p>';</script>
+<script nomodule>document.body.innerHTML = '<p style="font:22px/1.5 sans-serif;color:#efeadd;padding:2em">请在电脑上用支持 WebGPU 的浏览器打开。</p>';</script>
 </body>
 </html>

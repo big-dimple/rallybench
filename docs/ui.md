@@ -80,7 +80,7 @@ Menu, pause and *Race online* say under the title, in low windows in the corner,
 * Who made it stands on every screen (`madeBy()`, the last child of `.ui`): in the corner, during the drive above the rev bar, also when H hides the instruments. A new page must leave the corner at the bottom right free, or move `.made`. The name leads to the author's page and nowhere else.
 * In the menu *Credits* is a small word in the row of the key hints and full screen a sign in the upper right corner, so that the list keeps what one drives with. With keys the way goes from the last entry down to the credits, to the author, to the sign, and back to the first entry.
 * On the form all letters go into the name, none reaches the game. A gamepad turns a wheel of letters: up and down, A next, X delete, B done.
-* `index.html` asks `device.ts` first: phones and tablets get `handheld.ts` (30 kB with the letters, 97 kB for the picture) and nothing of the game. Laptops with a touch screen, Chromebooks and Macs get the game; `?pc=1` does it everywhere. Whoever opens the link of a friend on the phone reads that it is an invitation, and the link that the page hands on still leads into the room. Browsers without `navigator.gpu` get `nogpu.ts`: the interface with the page of `ui.unsupported()`, without the game, whose modules cannot even be loaded there.
+* The public entry checks the device before WebGPU. Phones and tablets only load the PC handoff page and its still image, even on old links with query parameters. Share and copy use the clean game URL. Touchscreen laptops, Chromebooks and Macs get the game. Unsupported desktop browsers get the WebGPU help page.
 
 ## Files
 
