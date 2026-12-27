@@ -86,7 +86,7 @@ fn bc4(c: u32) -> vec2u {
   out[at] = vec4u(bc4(0u), bc4(1u));
 }`;
 
-export interface TextureOptions { kind: Kind; /** false = one level only */ mips?: boolean; /** false = keep 8 bit RGBA */ compress?: boolean; label?: string; /** several pictures stacked vertically become the layers of an array */ layers?: number; /** last work on the largest level (rgba8unorm), before the smaller ones are made of it */ change?: (enc: GPUCommandEncoder, picture: GPUTexture) => void }
+export interface TextureOptions { kind: Kind; /** Match the desktop filter for material masks. */ materialMips?: boolean; /** false = one level only */ mips?: boolean; /** false = keep 8 bit RGBA */ compress?: boolean; label?: string; /** several pictures stacked vertically become the layers of an array */ layers?: number; /** last work on the largest level (rgba8unorm), before the smaller ones are made of it */ change?: (enc: GPUCommandEncoder, picture: GPUTexture) => void }
 
 export class Textures {
   private mipPipe: GPUComputePipeline; private bcPipe: GPUComputePipeline; private modes: Record<string, GPUBuffer> = {}; bytes = 0;
@@ -141,7 +141,7 @@ export class Textures {
 
   /** File bytes (AVIF, WebP, PNG, JPEG) to a texture. */
   async image(bytes: Uint8Array, o: TextureOptions): Promise<GPUTexture> {
-    const bmp = await createImageBitmap(new Blob([bytes as BlobPart]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'none' }); const t = this.source(bmp, o); bmp.close(); return t;
+    const bmp = await createImageBitmap(new Blob([bytes as BlobPart]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'none' }); try { return this.source(bmp, o); } finally { bmp.close(); }
   }
 
   /** Several files of the same size become the layers of one array texture. */
@@ -155,7 +155,7 @@ export class Textures {
     if (h !== Math.floor(h)) throw new Error(`${o.label}: height ${img.height} is not divisible by ${layers}`);
     const comp = o.compress !== false && this.gpu.bc && w % 4 === 0 && h % 4 === 0, srgb = o.kind === 'color';
     const raw: GPUTextureFormat = srgb ? 'rgba8unorm-srgb' : 'rgba8unorm', fmt: GPUTextureFormat = !comp ? raw : o.kind === 'normal' ? 'bc5-rg-unorm' : o.kind === 'gray' ? 'bc4-r-unorm' : srgb ? 'bc7-rgba-unorm-srgb' : 'bc7-rgba-unorm';
-    if (this.mobile && !o.change) {
+    if (this.mobile && !o.change && !o.materialMips) {
       const out = d.createTexture({size:[w,h,layers],format:raw,mipLevelCount:mips,
         usage:U.TEXTURE_BINDING|U.COPY_DST|U.RENDER_ATTACHMENT,label:o.label});
       for (let layer=0;layer<layers;layer++) {

@@ -33,7 +33,7 @@ import { FilmMoment } from './film';
 import type { Moment, Opponent } from './frame';
 import { Loading, nextFrame } from './loading';
 import { builtIn, onWindows } from './machine';
-import { HANDHELD, Pace, PRESETS, shares } from './pace';
+import { handheldPreset, Pace, PRESETS, shares } from './pace';
 import type { Params } from './params';
 import { Robot } from './robot';
 import { Scene } from './scene';
@@ -61,8 +61,10 @@ export class App {
   constructor(readonly canvas: HTMLCanvasElement, readonly p: Params) {
     this.settings = p.ui && !p.test ? loadSettings() : { ...DEFAULT_SETTINGS }; if (p.quality) this.settings.quality = p.quality; if (p.grain !== null) this.settings.grain = p.grain;
     this.files.compact = touchLayout();
+    const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+    this.files.small = this.files.compact && !!memory && memory <= 4;
     if (this.files.compact) Object.assign(this.settings, {
-      quality: 'medium', maxPixels: 1280, nativeResolution: false, gearbox: 'auto',
+      quality: 'medium', maxPixels: this.files.small ? 1024 : 1280, nativeResolution: false, gearbox: 'auto',
       hud: true, motionBlur: 0, grain: 0, cameraShake: .38,
     });
     canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none;outline:none';
@@ -150,7 +152,7 @@ export class App {
   private first = 1;
   /** ?w= &h= ask for exactly this size */
   private preset(gently = false) {
-    const q = this.files.compact ? HANDHELD : PRESETS[this.settings.quality];
+    const q = this.files.compact ? handheldPreset(this.pace.cost, this.files.small, this.told) : PRESETS[this.settings.quality];
     // Keep the frame scheduler and the user's pixel cap even with dynamic resolution off.
     if (this.settings.nativeResolution) this.pace.use({ ...q, size: 1, scale: [1, 1] }, gently);
     else this.pace.use(this.p.w ? { ...q, size: 1 } : q, gently);
@@ -248,7 +250,7 @@ export class App {
   private keepAwake() { const want = !document.hidden && (this.phase === 'drive' || this.phase === 'countdown' || this.phase === 'replay'); if (want && !this.wake) navigator.wakeLock?.request('screen').then(w => { this.wake = w; w.addEventListener('release', () => { this.wake = null; }); }).catch(() => {}); else if (!want && this.wake) { this.wake.release().catch(() => {}); this.wake = null; } }
 
   /** Six seconds of slow pictures with the coarsest picture: perhaps the wrong graphics card is at work. Told once. */
-  private slow(ms: number) { const P = this.pace; if (this.told || !P.live) return; this.slowFor = P.struggling ? this.slowFor + ms : Math.max(0, this.slowFor - ms); if (this.slowFor < 6000) return; this.told = true; const name = onWindows() ? builtIn(this.gpu) : null; if (name) this.ui?.slowGpu(name); }
+  private slow(ms: number) { const P = this.pace; if (this.told || !P.live) return; this.slowFor = P.struggling && (!this.files.compact || P.mean > 42) ? this.slowFor + ms : Math.max(0, this.slowFor - ms); if (this.slowFor < 6000) return; this.told = true; if (this.files.compact) { this.preset(true); return; } const name = onWindows() ? builtIn(this.gpu) : null; if (name) this.ui?.slowGpu(name); }
   private told = false; private slowFor = 0;
 
   /** For tests and tools. */

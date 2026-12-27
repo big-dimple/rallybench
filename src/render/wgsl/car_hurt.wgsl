@@ -9,11 +9,19 @@ struct HurtU { parts: array<Part, 33>, /** lamps as they burn when they are whol
 // id: node 0-7, group of the lamp or kind of the glass 8-15, part 16-21, lies or flies in the world 22, broken 23
 struct HurtIn { @builtin(instance_index) id: u32, @location(0) pos: vec4f, @location(1) nrm: vec2f, @location(2) tan: vec4f, @location(3) uv: vec2f, @location(4) at: vec3f, @location(5) n: vec2f, @location(6) how: vec4f, @location(7) way: vec4f }
 struct HurtOut { @builtin(position) pos: vec4f, @location(0) p: vec3f, @location(1) normal: vec3f, @location(2) tangent: vec4f, @location(3) uv: vec2f, @location(4) @interpolate(flat) id: u32, @location(5) rel: vec3f, @location(6) was: vec3f, /** place before the crash, how crumpled */ @location(7) rest: vec4f, /** normal before the crash (as rest, not turned with the part), how scratched */ @location(8) still: vec4f, /** light that reaches the bottom of the dent */ @location(9) open: f32, /** way of the push, how squeezed the sheet is */ @location(10) way: vec4f }
+// Dents can move a vertex by 255 * 2 mm plus bonnet lift and creases.
+// Reject corrupt positions before projection, also in the shadow map.
+fn panel_position(v: HurtIn) -> vec3f {
+  let node = nodes[v.id & 255u];
+  let rest = node.lo.xyz + node.size.xyz * v.pos.xyz;
+  let delta = v.at - rest;
+  return select(rest, v.at, dot(delta,delta) < .8 * .8);
+}
 @vertex fn hurt_vertex(v: HurtIn) -> HurtOut {
-  let N = nodes[v.id & 255u]; var o: HurtOut; o.p = apply(N, v.at); o.normal = turn(N, oct_decode(v.n)); o.tangent = vec4f(turn(N, oct_decode(v.tan.xy)), sign(v.tan.z)); o.uv = v.uv; o.id = v.id; o.rel = to_world(o.p - C.cam); if (V.kind >= 1) { o.rel = to_world(o.p) + (F.carPos - V.cam); } o.pos = V.viewProj * vec4f(o.rel, 1);
+  let N = nodes[v.id & 255u]; var o: HurtOut; o.p = apply(N, panel_position(v)); o.normal = turn(N, oct_decode(v.n)); o.tangent = vec4f(turn(N, oct_decode(v.tan.xy)), sign(v.tan.z)); o.uv = v.uv; o.id = v.id; o.rel = to_world(o.p - C.cam); if (V.kind >= 1) { o.rel = to_world(o.p) + (F.carPos - V.cam); } o.pos = V.viewProj * vec4f(o.rel, 1);
   o.was = back(N, o.p); o.rest = vec4f(N.lo.xyz + N.size.xyz * v.pos.xyz, v.how.x); o.still = vec4f(oct_decode(v.nrm), v.how.y); o.open = v.how.z; o.way = vec4f(v.way.xyz, v.how.w); return o;
 }
-@vertex fn hurt_depth(v: HurtIn) -> @builtin(position) vec4f { return C.shadow * vec4f(apply(nodes[v.id & 255u], v.at), 1); }
+@vertex fn hurt_depth(v: HurtIn) -> @builtin(position) vec4f { return C.shadow * vec4f(apply(nodes[v.id & 255u], panel_position(v)), 1); }
 
 fn as_car(i: HurtOut) -> CarOut { var o: CarOut; o.pos = i.pos; o.p = i.p; o.normal = i.normal; o.tangent = i.tangent; o.uv = i.uv; o.id = i.id; o.rel = i.rel; o.was = i.was; return o; }
 fn part_id(i: HurtOut) -> u32 { return (i.id >> 16u) & 63u; }

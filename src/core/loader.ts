@@ -4,6 +4,8 @@ import { fetchBytes, parsePack, Pack } from './pack';
 export interface FileInfo { path: string; bytes: number; hash?: string }
 
 export class Loader {
+  /** Conserve working memory on small handhelds. */
+  small = false;
   private loaded = new Map<string, number>(); private sizes = new Map<string, number>(); private running = new Map<string, Promise<Uint8Array>>(); private cache: Cache | null = null; private hashes = new Map<string, string>();
   onProgress: (part: number, file: string) => void = () => {};
   constructor(readonly base = 'assets/') {}

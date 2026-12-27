@@ -53,7 +53,7 @@ fn road_ground(i0: RoadIn) -> Ground {
   let ml = -3.3 + moss * 4 + (g2 - .5) * 1.7 + (b2 - .5) * 1.1; let mm = cov(ml - h, -.05, .35, vt + 2.89 * v2.y + 1.21 * v2.z) * (1 - trk); let mcol = mix(vec3f(.016, .026, .0055), vec3f(.060, .078, .0170), b2); col = mix(col, mcol, mm); h = mix(h, ml + .5, mm); gk *= 1 - mm * .8;
 
   // --- loose gravel, spruce needles: single things out of a stock, there where rank < density
-  let away = 1 - trk * .93; let gd = (dirt * dirt * .62 + smoothstep(-.34, .06, over) * cov(over, 1, .25, 0) * mix(.12, .62, cov(a1 + (r2 - .5) * .5, .30, .72, v1.w + .25 * v2.x)) + ridge * .07 + .008) * away; let mip = max(log2(sqrt(max(abs(dx.x * dy.y - dx.y * dy.x), 1e-12)) * 1024), 0);
+  let away = 1 - trk * .93; let gd = (dirt * dirt * .62 + smoothstep(-.34, .06, over) * cov(over, 1, .25, 0) * mix(.12, .62, cov(a1 + (r2 - .5) * .5, .30, .72, v1.w + .25 * v2.x)) + ridge * .07 + .008) * away; let mip = max(log2(sqrt(max(abs(dx.x * dy.y - dx.y * dy.x), 1e-12)) * f32(textureDimensions(tileColor).x)), 0);
   let gv = loose(T_GRAVEL, p + vec2f(.21, fract(s0 + .37)), dx, dy, gd, .54, .0977, vec3f(.170, .155, .137), mip); let lines = cov(a1 + (a2 - .5) * .35, .56, .86, v1.w + .1225 * v2.w); let nd = ndl * (lines * .85 + .10) * away * (1 + ridge * .5); let lv = loose(T_NEEDLES, p * 1.25 + vec2f(.43, fract(s0 * 1.25 + .11)), dx * 1.25, dy * 1.25, nd, 1.30, .0499, vec3f(.116, .070, .032), mip + .32); let gm = gv.cover; let lm = lv.cover;
   var sl = mix(mix(g * gk, gv.slope, gm), lv.slope * .8, lm); col = mix(mix(col, gv.color, gm), lv.color, lm); let top = h + gm * gv.height * 9 + lm * 1.1; let vs = mix(mix(slost * gk * gk, .22 * gv.lost, gm), .07 * lv.lost, lm);
 

@@ -28,9 +28,19 @@ export class Files extends Loader {
   override async init() {
     let list: List; try { const r = await fetch(this.base + 'manifest.json', { cache: 'no-cache' }); if (!r.ok) { void r.body?.cancel(); return; } list = await r.json() as List; } catch { return; }
     this.part = list.part; if (this.compact) for (const q of list.files) {
-      if (q.path.startsWith('mobile/')) this.variants.add(q.path.slice(7));
+      // Preserve the original wave/height masks. On low-memory phones
+      // downsize surface detail first, never the noise defining the pools.
+      if (q.path.startsWith('mobile/veg/') ||
+          (this.small && /^mobile\/stage\/tex\/(tile_[cn]|road_agg_c|road_crack)\.avif$/.test(q.path))) {
+        this.variants.add(q.path.slice(7));
+      }
     }
-    this.items = list.files.filter(q => !OWN.test(q.path) && (q.path.startsWith('mobile/') ? this.compact : !this.variants.has(q.path))); for (const q of this.items) { this.byPath.set(q.path, q); if (!closeUp(q.path)) this.all += q.bytes; } await this.open();
+    // Small maps remain available for decoders that reject a large AVIF.
+    // Do not queue both versions at startup.
+    if (this.compact) for (const q of list.files) {
+      if (q.path.startsWith('mobile/stage/tex/')) this.byPath.set(q.path, q);
+    }
+    this.items = list.files.filter(q => !OWN.test(q.path) && (q.path.startsWith('mobile/') ? this.variants.has(q.path.slice(7)) : !this.variants.has(q.path))); for (const q of this.items) { this.byPath.set(q.path, q); if (!closeUp(q.path)) this.all += q.bytes; } await this.open();
     this.queue = this.items.filter(q => !closeUp(q.path)).sort((a, b) => rank(a.path) - rank(b.path)); for (const q of this.queue) { const p = new Promise<void>(ok => this.go.set(q.path, ok)).then(() => this.load(q)); p.catch(() => { /* whoever asks for the file hears of it */ }); this.here.set(q.path, p); } for (let i = 0; i < LANES; i++) this.next();
   }
   override get total() { return this.all; }

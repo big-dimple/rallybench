@@ -113,9 +113,8 @@ fn sky_color(dir: vec3f) -> vec3f {
 }
 /** The sky as the camera sees it. */
 fn sky_seen(dir: vec3f) -> vec3f {
-  // Keep the original HDR sky in mirrors and in the light collected for
-  // the car. The display sky is already compressed for the phone exposure.
-  if (MOBILE_LIGHT && V.kind == 0.) {
+  // Only compress the sky when recovering from invalid lighting.
+  if (MOBILE_LIGHT && F.simpleLight > .5 && V.kind == 0.) {
     let height = smoothstep(.0,.68,dir.z);
     let day = mix(vec3f(.27,.30,.33),vec3f(.125,.17,.22),height);
     let dusk = mix(vec3f(.39,.184,.075),vec3f(.079,.10,.166),height);

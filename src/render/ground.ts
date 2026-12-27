@@ -12,7 +12,7 @@ import mesh from './wgsl/ground_mesh.wgsl?raw';
 import textures from './wgsl/ground_textures.wgsl?raw';
 import basic from './wgsl/ground_basic.wgsl?raw';
 import mobileGround from './wgsl/mobile_ground.wgsl?raw';
-import { mobileLighting, SHARED_GROUND } from './shared';
+import { SHARED_GROUND } from './shared';
 import { wideLand, wideRoad, wideWater } from './wide';
 import { trackTexture, tracksCode } from './outside_tracks';
 import rings from '../rain/rings.wgsl?raw';
@@ -58,6 +58,7 @@ export class Ground implements WorldPart {
   readonly name = 'ground'; layout: GPUBindGroupLayout; module: GPUShaderModule; group!: GPUBindGroup; ready = false;
   private chunks!: GPUBuffer[];
   basic = false;
+  reduced = false;
   private vb!: Record<Kind, GPUBuffer>; private ib!: Record<Kind, GPUBuffer>; private roadMeta!: RoadMeta; private landMeta!: LandMeta; private landChunks!: Float32Array; private roads: Ball[] = []; private lands: Box[] = []; private waters: Ball[] = [];
   private lists = new Map<WorldView, Lists>(); private pipes = new Map<string, GPURenderPipeline>();
   /** for tests: which parts are drawn */
@@ -68,10 +69,8 @@ export class Ground implements WorldPart {
   /** test: values for `override` numbers of the shaders, another text instead of GROUND_CODE, more shader text, ending of the fragment functions of the main view (test/road.ts) */
   constructor(private R: Renderer, private test: { constants?: Record<string, number>; text?: string; code?: string; entry?: string } = {}) {
     const { tex, smp, sto } = entry, F = 2; this.layout = layoutOf(R.gpu, 'ground', [{ ...smp(0), visibility: F }, { ...smp(1), visibility: F }, tex(2, 'float', '2d', F), tex(3, 'float', '2d', F), tex(4, 'float', '2d', F), tex(5, 'float', '2d-array', F), tex(6, 'float', '2d-array', F), tex(7, 'float', '2d-array', F), sto(8), sto(9), tex(10, 'float', '2d', F)]);
-    const source = mobileLighting
-      ? [SHARED_GROUND, rings, mesh, textures, tracksCode(trackCode), WIDE_CODE, basic, mobileGround]
-      : [SHARED_GROUND, test.text ?? GROUND_CODE, test.code ?? ''];
-    this.module = shader(R.gpu.device, source.join('\n'), 'ground');
+    // Identical wet surface, terrain, ditch water and secondary views on all devices.
+    this.module = shader(R.gpu.device, [SHARED_GROUND, test.text ?? GROUND_CODE, test.code ?? ''].join('\n'), 'ground');
   }
 
   async load(loader: Loader) {
@@ -92,10 +91,46 @@ export class Ground implements WorldPart {
     }
     this.chunks = [bufferOf(d, rc, U.STORAGE, 'road chunks'), bufferOf(d, lc, U.STORAGE, 'land chunks')];
     const tex = await loader.json<Record<string, TexInfo>>('stage/tex.json');
-    const load = async (k: string) => { const t = tex[k]; return this.R.textures.image(await loader.bytes('stage/' + t.file), { kind: t.srgb ? 'color' : 'data', layers: t.layers, compress: t.compress ?? t.srgb, label: k }); };
-    const [ac, an, ck, tc, tn, no] = await Promise.all(['road_agg_c', 'road_agg_n', 'road_crack', 'tile_c', 'tile_n', 'noise'].map(load)), layers = (t: GPUTexture) => t.createView({ dimension: '2d-array' });
+    const load = async (k: string) => {
+      const t = tex[k], path = 'stage/' + t.file;
+      const decode = async (file: string) => this.R.textures.image(await loader.bytes(file), {
+        kind: t.srgb ? 'color' : 'data', layers: t.layers, compress: t.compress ?? t.srgb,
+        materialMips: !loader.small && file === path, label: k,
+      });
+      try { return await decode(path); } catch (e) {
+        if (!this.R.mobilePicture) throw e;
+        console.warn('改用小尺寸路面贴图', k);
+        return decode('mobile/' + path);
+      }
+    };
+    const names = ['road_agg_c', 'road_agg_n', 'road_crack', 'tile_c', 'tile_n', 'noise'];
+    // Mobile AVIF decoders and staging textures share memory with the game.
+    // Serialize the six large uploads so only one bitmap is live at a time.
+    const maps: GPUTexture[] = [];
+    if (this.R.mobilePicture) {
+      for (const name of names) {
+        maps.push(await load(name));
+        await d.queue.onSubmittedWorkDone();
+      }
+    } else maps.push(...await Promise.all(names.map(load)));
+    const [ac, an, ck, tc, tn, no] = maps, layers = (t: GPUTexture) => t.createView({ dimension: '2d-array' });
     const sampler = (maxAnisotropy: number) => d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy }), list: GPUBindingResource[] = [sampler(16), sampler(4), ac.createView(), an.createView(), ck.createView(), layers(tc), layers(tn), layers(no), ...this.chunks.map(buffer => ({ buffer }))];
     this.group = d.createBindGroup({ layout: this.layout, label: 'ground', entries: [...list, trackTexture(this.R.gpu).createView()].map((resource, binding) => ({ binding, resource })) });
+    await this.compile();
+  }
+
+  // Only use the smaller shader if the shared one fails on this GPU.
+  // Keep the uploaded material images, mesh and live reflections.
+  useReducedShading() {
+    if (!this.group || this.basic) throw Error('路面贴图未就绪');
+    this.reduced = true;
+    this.pipes.clear();
+    const source = [SHARED_GROUND, rings, mesh, textures, tracksCode(trackCode), WIDE_CODE, basic, mobileGround];
+    this.module = shader(this.R.gpu.device, source.join('\n'), 'reduced ground');
+  }
+
+  async useReduced() {
+    this.useReducedShading();
     await this.compile();
   }
 
@@ -113,10 +148,10 @@ export class Ground implements WorldPart {
     await this.compile();
   }
 
-  // The main program compiled but returned blank pixels. Its basic entries
-  // (also used for reflected views) need no material samples.
-  useBasicShading() {
+  // The reduced module also contains texture-free entries for failed images.
+  recoverShading() {
     if (this.basic) return;
+    if (!this.reduced) { this.useReducedShading(); return; }
     this.basic = true;
     this.pipes.clear();
   }
@@ -134,7 +169,7 @@ export class Ground implements WorldPart {
   /** flip = pipeline of the mirrored copies, whose triangles turn the other way round; the main view draws both sides, there one pipeline does for all. */
   private descriptor(kind: Kind, v: WorldView, flip = false): GPURenderPipelineDescriptor {
     const d = this.R.gpu.device, module = this.module, main = v.target === 'main', frontFace = flip ? (v.frontFace === 'cw' ? 'ccw' : 'cw') : v.frontFace;
-    const suffix = mobileLighting
+    const suffix = this.reduced || this.basic
       ? (this.basic || !main ? '_basic' : '_mobile')
       : (main ? this.test.entry ?? '_fs' : '_far');
     return { label: `${kind} ${v.name}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.R.frameLayout, this.R.aroundLayout, this.layout] }), vertex: { module, entryPoint: kind + '_vs', buffers: [BUFFERS[kind]] }, primitive: { topology: 'triangle-list', cullMode: main || kind === 'water' || (kind === 'land' && v.target === 'mirror') ? 'none' : 'back', frontFace }, depthStencil: depthState(), ...(v.format ? { fragment: { module, entryPoint: kind + suffix, targets: [{ format: v.format }], constants: main ? this.test.constants ?? {} : {} } } : {}) };

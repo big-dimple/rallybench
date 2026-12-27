@@ -29,12 +29,19 @@ export const PRESETS: Record<Quality, Preset> = {
 
 /** What a picture costs, milliseconds. */
 export interface Cost { fixed: number; output: number; world: number }
-// The phone already caps the long edge at 1280. Keep enough pixels for
-// the road ahead when the two dynamic resolution factors stack. Spend
-// the extra detail on the visible canopy, not the secondary views.
-export const HANDHELD: Preset = { ...PRESETS.medium, size: .65, mirror: PRESETS.low.mirror, beams: PRESETS.low.beams };
-
 export const price = (c: Cost, size: number, scale: number) => c.fixed + (c.output + c.world * scale * scale) * size * size;
+
+// The scene is metered with a capped canvas. Protect the road and trees
+// from double downscaling on fast devices. On slower ones reduce the
+// secondary view and resolution before sacrificing the materials.
+const DETAIL: Preset = { ...PRESETS.medium, size: .80, scale: [.75, 1], mirror: PRESETS.high.mirror, beams: 7 };
+const BALANCED: Preset = { ...PRESETS.medium, size: .75, scale: [.7, 1], beams: 7 };
+const ECONOMY: Preset = { ...PRESETS.medium, size: .65, scale: [.65, 1], mirror: .35, mirrorLod: 2.2, lod: 1.5, beams: 5 };
+export function handheldPreset(cost: Cost | null, small: boolean, sustained = false): Preset {
+  if (sustained || (cost && price(cost, BALANCED.size, BALANCED.scale[0]) > 1000 / 24)) return ECONOMY;
+  if (small || (cost && price(cost, DETAIL.size, DETAIL.scale[0]) > 1000 / 30)) return BALANCED;
+  return DETAIL;
+}
 /** Three measured times → what they are made of. a = size Z and scale 1, b = size Z and scale lo, c = the small size and scale lo. Other programs disturb the three in different ways, so the shares are kept to what a graphics card can have: an eighth of the pixels is always much cheaper, and the world costs neither nothing nor far more than the rest. */
 export function shares(a: number, b: number, c: number, Z: number, small: number, lo: number): Cost {
   const all = Z * Z, both = Math.max(.05, (b - Math.min(c, b * .75)) / (all - small * small)), k = clamp((a - b) / (1 - lo * lo) / all / both, .18, .85); return { fixed: Math.max(.1, b - both * all), output: both * (1 - k * lo * lo), world: both * k };

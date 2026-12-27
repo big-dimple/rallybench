@@ -52,7 +52,6 @@ export class Scene {
     if (mobile) {
       this.pictureCheck = new PictureCheck();
       this.R.mobilePicture = true;
-      this.R.useFilm = false;
     }
     this.frame = new FrameBuilder(track, over);
     // the exact number of pixels that the canvas covers on the screen, also with a zoomed page
@@ -81,6 +80,11 @@ export class Scene {
           attach();
         });
         why ||= await this.test(q.sun);
+        if (why && R.mobilePicture && q.name === 'ground' && part?.group) {
+          console.warn('手机路面切换到兼容材质', brief(why));
+          why = await tryOut(d, async () => { await part.useReduced(); attach(); });
+          why ||= await this.test();
+        }
         if (why && R.mobilePicture && q.name === 'ground') {
           // A missing ground layer leaves the sky visible below the car.
           // Retry the same meshes without any material images or reflection.
@@ -110,7 +114,7 @@ export class Scene {
   private lod = 1;
   /** How fine everything is that does not belong to the size of the picture. */
   quality(q: Preset) {
-    this.lod = q.lod; const p = this.parts.get('probes')?.options, b = this.parts.get('sun')?.beams; if (p) { p.mirrorScale = q.mirror; p.lod = q.mirrorLod; } if (b) b.steps = q.beams; this.R.car.options.shadowLod = q.shadowLod;
+    this.lod = q.lod; const p = this.parts.get('probes')?.options, b = this.parts.get('sun')?.beams; if (p) { p.mirrorScale = q.mirror; if (this.R.mobilePicture) p.lodMirror = q.mirrorLod; else p.lod = q.mirrorLod; } if (b) b.steps = q.beams; this.R.car.options.shadowLod = q.shadowLod;
   }
   /** The picture follows the size of the window; size and scale: see pace.ts. While somebody pulls at the window the old one is stretched. Returns true when the size has changed. */
   fit(maxPixels: number, size: number, scale: number, now: number): boolean {
@@ -130,7 +134,7 @@ export class Scene {
     if (g !== this.probe && !this.R.directWorld) {
       this.pictureCheck?.check(this.gpu.device, output, !!i.cut, roadOnly => {
         if (roadOnly) {
-          this.parts.get('ground')?.useBasicShading();
+          this.parts.get('ground')?.recoverShading();
           this.R.reset = true;
         } else this.R.recoverPicture();
       });

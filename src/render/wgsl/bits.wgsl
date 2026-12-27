@@ -367,7 +367,7 @@ fn hides(kind: u32, rim: f32) -> f32 { return select(select(1.0, mix(.22, .92, r
 fn rim_at(d: f32, w: f32) -> f32 { return sat(.5 + (d + max(.0014, .9 * w)) / w) * mix(min(.0014 / (.9 * w), 1.0), 1.0, .45); }
 /** Distance to the edge of an irregular plate, metres, > 0 outside. */
 fn outline(p: vec2f, b: Bit) -> f32 {
-  let H = b.half.xy; let q = p / H; let small = min(H.x, H.y); if (b.kind == LEAF) { return (length(vec2f(q.x, q.y / max(1 - .45 * q.x * q.x - .25 * q.x, .05))) - 1) * small; }
+  let H = b.half.xy; let q = p / max(H, vec2f(1e-6)); let small = min(H.x, H.y); if (b.kind == LEAF) { return (length(vec2f(q.x, q.y / max(1 - .45 * q.x * q.x - .25 * q.x, .05))) - 1) * small; }
   var d = max(abs(q.x), abs(q.y)) - 1; for (var k = 0u; k < 5u; k++) { let a = (f32(k) + .9 * rnd(b.seed, 90u + k)) * 1.25664; d = max(d, dot(q, vec2f(cos(a), sin(a))) - .38 - .55 * rnd(b.seed, 96u + k)); } return d * small;
 }
 /** The bit at this pixel; the derivatives of the place give the normal of the flat sides. */
@@ -412,6 +412,23 @@ fn through(p: vec2f, z: f32) -> f32 {
 // ---------------------------------------------------------------- what flies: drawn out along its way during the exposure, and that much thinner
 @vertex fn flying_vs(@builtin(vertex_index) i: u32, @builtin(instance_index) at: u32) -> BitOut {
   var o: BitOut; let id = order[at]; let b = bits[id]; let c = corner(b, i); let now = V.viewProjStill * vec4f(b.at, 1); let was = Y.prevVP * vec4f(b.at - b.vel * Y.back + Y.camStep, 1); o.pos = vec4f(0, 0, -1, 1); if (now.w < .12 || was.w < .06) { return o; }
+  // On a handheld the shutter is closed. Project the physical corners
+  // directly, without applying a motion stretch to edge-on fragments.
+  if (MOBILE_LIGHT && Y.gain == 0.) {
+    if (b.kind > DROP || !all(b.half.xy > vec2f(0)) || !all(abs(b.half) < vec3f(1)) ||
+        !(length(c.o) < 1.) || !(now.w > .12)) { return o; }
+    let radius = V.tanX * Y.size.z * now.w;
+    let f = at_least(b, radius);
+    let offset = stretch(c.o, min(f.k, vec2f(4)));
+    let clip = V.viewProjStill * vec4f(b.at + offset, 1);
+    if (!(clip.w > .06) || !(dot(offset,offset) < 1.)) { return o; }
+    o.pos = vec4f(clip.xy, clip.w * .5, clip.w);
+    o.rel = b.at + c.o; o.n = c.n; o.at = c.at; o.id = id; o.dist = now.w;
+    o.cover = sat(f.cover * b.alpha * through(now.xy / now.w, now.w));
+    let fog = fog_between(V.cam, V.cam + b.at);
+    o.fog = vec4f(fog.sky + fog.sun, fog.amount);
+    return o;
+  }
   let px = V.tanX * 2 * Y.size.z * now.w; let f = at_least(b, px * .5); let to = vec2f(.5, -.5) * Y.size.xy; let p = now.xy / now.w; let way = (p - was.xy / was.w) * to * Y.gain; let l = length(way); let e = select(vec2f(1, 0), way / max(l, 1e-4), l > .01);
   // a rim of half a pixel for the soft edge, then the stretch along the way
   let s = stretch(c.o, f.k); let ext = f.size / px; var q = vec2f(dot(s, V.right), -dot(s, V.up)) / px * (1 + .6 / ext); let reach = abs(e.x) * ext.x + abs(e.y) * ext.y; q += e * (dot(q, e) * l / (2 * reach)); q += p * to - way * .5;
@@ -425,6 +442,18 @@ fn stands_at(pix: vec2f) -> f32 {
 }
 @fragment fn flying_fs(i: BitOut) -> @location(0) vec4f {
   let b = bits[i.id]; let dx = dpdx(i.rel); let dy = dpdy(i.rel); let d = outline(i.at.xy, b); let w = max(fwidth(d), 1e-6); let m = max(fwidth(i.at.z), 1e-4); let stands = stands_at(i.pos.xy);
+  // Use the simulated fragment's own material and lighting without
+  // tracing secondary rays through subpixel splinters on mobile GPUs.
+  if (MOBILE_LIGHT && Y.gain == 0.) {
+    if (!(i.cover >= .004) || stands < i.dist * .996 - .03) { discard; }
+    let mask = select(sat(i.at.z / m), sat(.5 - d / w), is_plate(b.kind));
+    let rim = rim_at(d,w);
+    let a = mask * i.cover * hides(b.kind,rim);
+    if (!(a >= .004)) { discard; }
+    let base = safe_range(b.color * b.light, vec3f(.017), 1.);
+    let lit = safe_range(bit_seen(i,b,dx,dy,rim), base, 2.);
+    return vec4f(mix(lit,i.fog.rgb,i.fog.a) * a, a);
+  }
   let lump = is_lump(b.kind); if (lump || is_piece(b.kind)) {
     // four rays per pixel, fewer where the blur of its movement hides the edges anyway; neighbours that meet the same side share its light
     let rays = select(select(4, 2, i.cover < .6), 1, i.cover < .3);
