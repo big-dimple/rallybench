@@ -1,7 +1,7 @@
 // Always draw the same stage mesh. This path needs no images, light probes,
 // surface derivatives or mirror pass. It also supplies the small reflected views.
 fn basic_light(normal: vec3f) -> vec3f {
-  return vec3f(.25,.28,.32) * (.57+.43*normal.z)
+  return vec3f(.25,.25,.25) * (.57+.43*normal.z)
     + vec3f(.21,.13,.065) * (F.sun * max(dot(normal,F.sunDir),0.));
 }
 fn gravel_noise(p: vec2f) -> f32 {
@@ -21,7 +21,9 @@ fn gravel_noise(p: vec2f) -> f32 {
   let delta = i.rel + V.cam - F.carPos;
   let car = vec2f(dot(delta,F.carX)/1.12,dot(delta,F.carY)/2.36);
   let shade = smoothstep(.72,1.25,length(car));
-  let c = pigment * basic_light(i.normal) + vec3f(.026,.041,.057)*sheen;
+  let pool = (1.-shoulder) * smoothstep(-.0004,.0004,i.a.x-.001*line+.0006*grit);
+  let stone = pigment * basic_light(i.normal) * (1.-.36*wet);
+  let c = mix(stone,vec3f(.004),pool) + vec3f(.017,.018,.019)*sheen*sheen;
   return vec4f(c * (.24+.76*shade),1.);
 }
 @fragment fn land_basic(i: LandIn) -> @location(0) vec4f {

@@ -26,4 +26,5 @@ fn lamps_in_air(p: vec3f, dir: vec3f, g: f32) -> vec3f {
 fn in_fog(c: vec3f, p: vec3f) -> vec3f { let f = fog_between(V.cam, p); return mix(c, f.sky + f.sun, f.amount); }
 struct Seen { now: vec4f, old: vec4f, ok: bool }
 /** Both ends of the way during the exposure, in clip space. */
-fn seen(rel: vec3f, vel: vec3f) -> Seen { var s: Seen; s.now = V.viewProjStill * vec4f(rel, 1); let was = X.prevVP * vec4f(rel - vel * X.back + X.camStep, 1); s.ok = s.now.w > .06 && was.w > .06; let n = s.now.xy / s.now.w; let o = was.xy / max(was.w, .06); s.now = vec4f(n, s.now.w, 0); s.old = vec4f(n + (o - n) * X.gain, s.now.z + (was.w - s.now.z) * X.gain, 0); s.ok = s.ok && s.old.z > .05; return s; }
+fn seen_with_gain(rel: vec3f, vel: vec3f, gain: f32) -> Seen { var s: Seen; s.now = V.viewProjStill * vec4f(rel, 1); let was = X.prevVP * vec4f(rel - vel * X.back + X.camStep, 1); s.ok = s.now.w > .06 && was.w > .06; let n = s.now.xy / s.now.w; let o = was.xy / max(was.w, .06); s.now = vec4f(n, s.now.w, 0); s.old = vec4f(n + (o - n) * gain, s.now.z + (was.w - s.now.z) * gain, 0); s.ok = s.ok && s.old.z > .05; return s; }
+fn seen(rel: vec3f, vel: vec3f) -> Seen { return seen_with_gain(rel, vel, X.gain); }

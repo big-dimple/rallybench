@@ -34,8 +34,8 @@ struct FsOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
   let scene = clamp(select(vec3f(0),rgb,valid),vec3f(0),vec3f(16));
   let toACES = mat3x3f(.59719,.07600,.02840, .35458,.90834,.13383, .04823,.01566,.83777);
   let fromACES = mat3x3f(1.60475,-.10208,-.00327, -.53108,1.10813,-.07276, -.07367,-.00605,1.07602);
-  let c = toACES * (scene * vec3f(5.55,5.35,5.12));
+  let c = toACES * (scene * vec3f(6.55,6.40,6.26));
   let mapped = fromACES * ((c*(c+.0245786)-.000090537)/(c*(.983729*c+.432951)+.238081));
-  let k = clamp(mapped,vec3f(0),vec3f(1));
+  let k = clamp(mapped*.997 + .003,vec3f(0),vec3f(1));
   return vec4f(select(1.055*pow(k,vec3f(1./2.4))-.055,k*12.92,k <= vec3f(.0031308)),1);
 }

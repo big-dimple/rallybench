@@ -12,7 +12,7 @@ import mesh from './wgsl/ground_mesh.wgsl?raw';
 import textures from './wgsl/ground_textures.wgsl?raw';
 import basic from './wgsl/ground_basic.wgsl?raw';
 import mobileGround from './wgsl/mobile_ground.wgsl?raw';
-import { mobileLighting, SHARED, SHARED_GROUND } from './shared';
+import { mobileLighting, SHARED_GROUND } from './shared';
 import { wideLand, wideRoad, wideWater } from './wide';
 import { trackTexture, tracksCode } from './outside_tracks';
 import rings from '../rain/rings.wgsl?raw';
@@ -69,7 +69,7 @@ export class Ground implements WorldPart {
   constructor(private R: Renderer, private test: { constants?: Record<string, number>; text?: string; code?: string; entry?: string } = {}) {
     const { tex, smp, sto } = entry, F = 2; this.layout = layoutOf(R.gpu, 'ground', [{ ...smp(0), visibility: F }, { ...smp(1), visibility: F }, tex(2, 'float', '2d', F), tex(3, 'float', '2d', F), tex(4, 'float', '2d', F), tex(5, 'float', '2d-array', F), tex(6, 'float', '2d-array', F), tex(7, 'float', '2d-array', F), sto(8), sto(9), tex(10, 'float', '2d', F)]);
     const source = mobileLighting
-      ? [SHARED, mesh, textures, tracksCode(trackCode), WIDE_CODE, basic, mobileGround]
+      ? [SHARED_GROUND, rings, mesh, textures, tracksCode(trackCode), WIDE_CODE, basic, mobileGround]
       : [SHARED_GROUND, test.text ?? GROUND_CODE, test.code ?? ''];
     this.module = shader(R.gpu.device, source.join('\n'), 'ground');
   }
@@ -135,7 +135,7 @@ export class Ground implements WorldPart {
   private descriptor(kind: Kind, v: WorldView, flip = false): GPURenderPipelineDescriptor {
     const d = this.R.gpu.device, module = this.module, main = v.target === 'main', frontFace = flip ? (v.frontFace === 'cw' ? 'ccw' : 'cw') : v.frontFace;
     const suffix = mobileLighting
-      ? (this.basic || !main || kind === 'water' ? '_basic' : '_mobile')
+      ? (this.basic || !main ? '_basic' : '_mobile')
       : (main ? this.test.entry ?? '_fs' : '_far');
     return { label: `${kind} ${v.name}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.R.frameLayout, this.R.aroundLayout, this.layout] }), vertex: { module, entryPoint: kind + '_vs', buffers: [BUFFERS[kind]] }, primitive: { topology: 'triangle-list', cullMode: main || kind === 'water' || (kind === 'land' && v.target === 'mirror') ? 'none' : 'back', frontFace }, depthStencil: depthState(), ...(v.format ? { fragment: { module, entryPoint: kind + suffix, targets: [{ format: v.format }], constants: main ? this.test.constants ?? {} : {} } } : {}) };
   }

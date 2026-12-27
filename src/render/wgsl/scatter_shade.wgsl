@@ -24,8 +24,8 @@ fn mobile_plant(base: vec3f, light: vec3f, coeff: vec4f, n: vec3f, vis: f32, tra
   let pigment = safe_range(base,vec3f(.09,.105,.046),.82);
   // Keep bark neutral and bring out the green and gold of backlit leaves.
   let leaf = smoothstep(.0,.036,pigment.g - pigment.b);
-  let color = pigment * mix(vec3f(1.),vec3f(.93,1.24,.83),leaf);
-  let fill = vec3f(.146,.175,.184) * (.74+.26*n.z);
+  let color = pigment * mix(vec3f(1.),vec3f(1.09,1.01,.91),leaf);
+  let fill = vec3f(.147,.144,.143) * (.74+.26*n.z);
   if (F.simpleLight > .5) {
     let diffuse = .55 + .25*n.z + .20*abs(dot(n, F.sunDir));
     return color * (fill * (diffuse * (.32+.68*clamp(vis,0.,1.))) +
@@ -38,7 +38,7 @@ fn mobile_plant(base: vec3f, light: vec3f, coeff: vec4f, n: vec3f, vis: f32, tra
   let tint = mix(vec3f(front),LEAF_TINT*back,transmission);
   let nl = dot(n,F.sunDir);
   let direct = F.sunColor * (sun*clamp(F.sun,0.,1.)/PI) * (max(nl,0.) + max(-nl,0.)*transmission);
-  let shade = mix(ambient*tint*ao,fill*(.46+.54*ao),.42) + direct;
+  let shade = mix(ambient*tint*ao,fill*(.46+.54*ao),.26) + direct;
   return safe_range(color * shade, color * (.13*ao), .61);
 }
 fn leaf_light(albedo: vec3f, n: vec3f, rel: vec3f, sd: vec2f, height: f32, vis: f32, trans: f32, rough: f32, low: f32) -> vec3f {

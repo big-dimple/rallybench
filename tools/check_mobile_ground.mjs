@@ -54,6 +54,39 @@ try {
         scene.R.worldOnly, scene.R.directWorld, scene.missing];
     });
     assert.deepEqual(actual, [true, true, failure !== 'none', true, false, false, []]);
+    if (failure === 'none') {
+      // Compare the same stretch of wet road with and without its live
+      // mirror. A working probe alone cannot catch a material that ignores it.
+      const changed = await page.evaluate(async () => {
+        const a = __app, s = a.scene, r = s.R, g = a.game, probes = s.parts.get('probes');
+        cancelAnimationFrame(a.raf);
+        await s.done();
+        g.demo(388); g.auto = false; g.camera = 'chase'; a.stand(388);
+        const frame = r.frame;
+        const render = async mirror => {
+          probes.options.mirror = mirror;
+          r.frame = frame; // same subpixel jitter
+          r.reset = true;
+          s.draw(g, g.hud, a.settings, a.time, 0);
+          await s.done();
+          if (probes.mirrored !== mirror) throw Error('Unexpected mirror state');
+          return r.read(r.t.color);
+        };
+        await render(true);
+        const live = await render(true), flat = await render(false);
+        let n = 0, count = 0;
+        // Compare green in the lower third, before fog, TAA and UI. Half
+        // an exponent step in positive float16 leaves room for sampling noise.
+        for (let i = Math.floor(live.h * 2 / 3) * live.w * 4; i < live.data.length; i += 4) {
+          if (live.data[i+3] !== 0x3c00) continue;
+          count++;
+          if (Math.abs(live.data[i+1] - flat.data[i+1]) > 512) n++;
+        }
+        return n / count;
+      });
+      console.log('Road reflection affects', (100 * changed).toFixed(1), '% of lower scenery');
+      assert.ok(changed > .01, 'No visible puddle reflection in chase view');
+    }
     assert.deepEqual(errors, []);
     console.log('PASS mobile ground', failure);
     await page.close();

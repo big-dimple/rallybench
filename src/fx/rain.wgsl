@@ -6,7 +6,10 @@ const RAIN_BOX = vec3f(17, 17, 9);
   // near drops are many and seen one by one, so most of them live in a smaller box
   let box = RAIN_BOX * select(1.0, .42, (k & 3u) != 0u); let middle = V.cam + V.forward * box.x * .32; let rel = (fract(h + (v * F.time - middle) / box) - .5) * box + middle - V.cam; let p = rel + V.cam;
   let c = p - F.carPos; let q = vec3f(dot(c, F.carX), dot(c, F.carY), dot(c, F.carZ)); if (abs(q.x) < .92 && q.y > -2.0 && q.y < 2.05 && q.z < 1.50 && q.z > -.1 && (q.y < .8 || q.z < .95)) { return o; }
-  let g = seen(rel, v); if (!g.ok) { return o; } let hs = X.size.xy * .5; let a = g.now.xy * hs; let b = g.old.xy * hs; let way = a - b; let l = length(way); let e = select(vec2f(0, 1), way / max(l, 1e-4), l > .01); let px = hs.x / (V.tanX * g.now.z); if (max(abs(g.now.x), abs(g.now.y)) > 1.6) { return o; }
+  // The phone skips camera motion blur. Give falling rain its own short
+  // exposure so drops still form streaks as the car moves.
+  let gain = select(X.gain, min(1.,.008 / max(X.back,.001)), MOBILE_LIGHT && X.back > .001);
+  let g = seen_with_gain(rel, v, gain); if (!g.ok) { return o; } let hs = X.size.xy * .5; let a = g.now.xy * hs; let b = g.old.xy * hs; let way = a - b; let l = length(way); let e = select(vec2f(0, 1), way / max(l, 1e-4), l > .01); let px = hs.x / (V.tanX * g.now.z); if (max(abs(g.now.x), abs(g.now.y)) > 1.6) { return o; }
   // out of focus and thin: what a drop hides is spread over its streak; shown stronger than it is, or nobody would see the rain
   let soft = .6 + X.lens.x * px * abs(1 - g.now.z * X.lens.y); let hw = max(r * px, .35) + soft * .5; let hide = (2 * r * px) * (2 * r * px + 1) / ((l + 2 * hw) * 2 * hw); let side = f32(i & 1u) * 2 - 1; let end = f32(i >> 1u) * 2 - 1; let hl = l * .5;
   let edge = smoothstep(.5, .36, max(abs(rel.x - (middle - V.cam).x) / box.x, abs(rel.y - (middle - V.cam).y) / box.y)); let dir = normalize(rel); let amb = ambient_fetch(F.carSD, 1.5); var light = ambient_eval(amb, dir) * .75 + ambient_mean(amb) * .35;

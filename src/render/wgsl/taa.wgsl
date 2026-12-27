@@ -39,7 +39,7 @@ struct Out { @location(0) color: vec4f, @location(1) motion: vec4f }        // m
     let old = history_at(back, P.outSize);
     if (old.a > .02) {
       let px = length(step * P.outSize); let g = mix(1.35, 1.0, sat(px / 24)); let q = ycc(squash(max(old.rgb / old.a, vec3f(0)))); let e = max(dev * g, vec3f(1e-4)); let r = (q - mean) / e; let k = max(abs(r.x), max(abs(r.y), abs(r.z))); h = select(q, mean + (q - mean) / k, k > 1); h = clamp(h, lo, up);
-      a = mix(.075, .2, sat(px / 40)); a = mix(a, 1, .0);
+      a = mix(.075, .2, sat(px / 40)); if (MOBILE_LIGHT) { a = mix(.10, .36, sat(px / 24)); }
     }
   }
   o.color = vec4f(max(unsquash(rgb(mix(h, now, a))), vec3f(0)), 1); return o;

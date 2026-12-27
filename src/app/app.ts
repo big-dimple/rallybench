@@ -33,7 +33,7 @@ import { FilmMoment } from './film';
 import type { Moment, Opponent } from './frame';
 import { Loading, nextFrame } from './loading';
 import { builtIn, onWindows } from './machine';
-import { Pace, PRESETS, shares } from './pace';
+import { HANDHELD, Pace, PRESETS, shares } from './pace';
 import type { Params } from './params';
 import { Robot } from './robot';
 import { Scene } from './scene';
@@ -62,7 +62,7 @@ export class App {
     this.settings = p.ui && !p.test ? loadSettings() : { ...DEFAULT_SETTINGS }; if (p.quality) this.settings.quality = p.quality; if (p.grain !== null) this.settings.grain = p.grain;
     this.files.compact = touchLayout();
     if (this.files.compact) Object.assign(this.settings, {
-      quality: 'low', maxPixels: 1280, nativeResolution: false, gearbox: 'auto',
+      quality: 'medium', maxPixels: 1280, nativeResolution: false, gearbox: 'auto',
       hud: true, motionBlur: 0, grain: 0, cameraShake: .38,
     });
     canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none;outline:none';
@@ -150,7 +150,7 @@ export class App {
   private first = 1;
   /** ?w= &h= ask for exactly this size */
   private preset(gently = false) {
-    const q = PRESETS[this.settings.quality];
+    const q = this.files.compact ? HANDHELD : PRESETS[this.settings.quality];
     // Keep the frame scheduler and the user's pixel cap even with dynamic resolution off.
     if (this.settings.nativeResolution) this.pace.use({ ...q, size: 1, scale: [1, 1] }, gently);
     else this.pace.use(this.p.w ? { ...q, size: 1 } : q, gently);

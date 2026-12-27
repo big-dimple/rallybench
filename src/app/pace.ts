@@ -29,6 +29,11 @@ export const PRESETS: Record<Quality, Preset> = {
 
 /** What a picture costs, milliseconds. */
 export interface Cost { fixed: number; output: number; world: number }
+// The phone already caps the long edge at 1280. Keep enough pixels for
+// the road ahead when the two dynamic resolution factors stack. Spend
+// the extra detail on the visible canopy, not the secondary views.
+export const HANDHELD: Preset = { ...PRESETS.medium, size: .65, mirror: PRESETS.low.mirror, beams: PRESETS.low.beams };
+
 export const price = (c: Cost, size: number, scale: number) => c.fixed + (c.output + c.world * scale * scale) * size * size;
 /** Three measured times → what they are made of. a = size Z and scale 1, b = size Z and scale lo, c = the small size and scale lo. Other programs disturb the three in different ways, so the shares are kept to what a graphics card can have: an eighth of the pixels is always much cheaper, and the world costs neither nothing nor far more than the rest. */
 export function shares(a: number, b: number, c: number, Z: number, small: number, lo: number): Cost {
